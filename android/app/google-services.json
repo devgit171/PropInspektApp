@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "656909925078",
+    "project_id": "propinspekt-80cd3",
+    "storage_bucket": "propinspekt-80cd3.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:656909925078:android:47c8c76ff67441aa826777",
+        "android_client_info": {
+          "package_name": "com.propinspectapp"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBbDeadE0qt1bSk2Q3_WvM8zwupTYZ-gkc"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

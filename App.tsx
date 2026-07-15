@@ -5,41 +5,63 @@
  * @format
  */
 
-import { NewAppScreen } from '@react-native/new-app-screen';
-import { StatusBar, StyleSheet, useColorScheme, View } from 'react-native';
-import {
-  SafeAreaProvider,
-  useSafeAreaInsets,
-} from 'react-native-safe-area-context';
+import { NavigationContainer } from '@react-navigation/native';
+import { createStackNavigator } from '@react-navigation/stack';
+import { StatusBar } from 'react-native';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
+import Splash from './src/screens/Splash';
+import Auth from './src/stacks/Auth';
+import Protected from './src/stacks/Protected';
+  const Stack = createStackNavigator();
 
 function App() {
-  const isDarkMode = useColorScheme() === 'dark';
-
   return (
     <SafeAreaProvider>
-      <StatusBar barStyle={isDarkMode ? 'light-content' : 'dark-content'} />
-      <AppContent />
+      <StatusBar barStyle="light-content" backgroundColor="#1C2646" />
+ <NavigationContainer>
+            <Stack.Navigator
+              screenOptions={{
+                // gestureEnabled: true,
+                // cardStyleInterpolator:
+                //   CardStyleInterpolators.forHorizontalIOS,
+                // transitionSpec: {
+                //   open: {
+                //     animation: 'timing',
+                //     config: {
+                //       duration: 500,
+                //     },
+                //   },
+                //   close: {
+                //     animation: 'timing',
+                //     config: {
+                //       duration: 500,
+                //     },
+                //   },
+                // },
+
+              }}
+
+            >
+              <Stack.Screen
+                name="Splash"
+                options={{ headerShown: false }}
+                component={Splash}
+              />
+              <Stack.Screen
+                name="Auth"
+                component={Auth}
+                options={{
+                  headerShown: false,
+                }}
+              />
+              <Stack.Screen
+                name="Protected"
+                component={Protected}
+                options={{ headerShown: false }}
+              />
+            </Stack.Navigator>
+          </NavigationContainer>
     </SafeAreaProvider>
   );
 }
-
-function AppContent() {
-  const safeAreaInsets = useSafeAreaInsets();
-
-  return (
-    <View style={styles.container}>
-      <NewAppScreen
-        templateFileName="App.tsx"
-        safeAreaInsets={safeAreaInsets}
-      />
-    </View>
-  );
-}
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-  },
-});
-
 export default App;

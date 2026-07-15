@@ -24,7 +24,8 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
     window = UIWindow(frame: UIScreen.main.bounds)
 
     factory.startReactNative(
-      withModuleName: "PropInspectApp",
+      withModuleName: "FIELDPRO
+By PROPINSPEKT",
       in: window,
       launchOptions: launchOptions
     )

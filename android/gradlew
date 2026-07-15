@@ -107,14 +107,19 @@ cygwin=false
 msys=false
 darwin=false
 nonstop=false
-case "$( uname )" in                #(
+case "$( uname )" in             #(
   CYGWIN* )         cygwin=true  ;; #(
   Darwin* )         darwin=true  ;; #(
   MSYS* | MINGW* )  msys=true    ;; #(
   NONSTOP* )        nonstop=true ;;
 esac
 
-
+# Ensure npx (via nvm) is on PATH for React Native Gradle plugin
+NODE_BIN="/Users/apple/.nvm/versions/node/v20.20.2/bin"
+case ":$PATH:" in
+  *":$NODE_BIN:"*) ;;
+  *) PATH="$NODE_BIN:$PATH" ;;
+esac
 
 # Determine the Java command to use to start the JVM.
 if [ -n "$JAVA_HOME" ] ; then

@@ -15,9 +15,12 @@
             <BuildableReference
                BuildableIdentifier = "primary"
                BlueprintIdentifier = "13B07F861A680F5B00A75B9A"
-               BuildableName = "PropInspectApp.app"
-               BlueprintName = "PropInspectApp"
-               ReferencedContainer = "container:PropInspectApp.xcodeproj">
+               BuildableName = "FIELDPRO
+By PROPINSPEKT.app"
+               BlueprintName = "FIELDPRO
+By PROPINSPEKT"
+               ReferencedContainer = "container:FIELDPRO
+By PROPINSPEKT.xcodeproj">
             </BuildableReference>
          </BuildActionEntry>
       </BuildActionEntries>
@@ -33,9 +36,12 @@
             <BuildableReference
                BuildableIdentifier = "primary"
                BlueprintIdentifier = "00E356ED1AD99517003FC87E"
-               BuildableName = "PropInspectAppTests.xctest"
-               BlueprintName = "PropInspectAppTests"
-               ReferencedContainer = "container:PropInspectApp.xcodeproj">
+               BuildableName = "FIELDPRO
+By PROPINSPEKTTests.xctest"
+               BlueprintName = "FIELDPRO
+By PROPINSPEKTTests"
+               ReferencedContainer = "container:FIELDPRO
+By PROPINSPEKT.xcodeproj">
             </BuildableReference>
          </TestableReference>
       </Testables>
@@ -55,9 +61,12 @@
          <BuildableReference
             BuildableIdentifier = "primary"
             BlueprintIdentifier = "13B07F861A680F5B00A75B9A"
-            BuildableName = "PropInspectApp.app"
-            BlueprintName = "PropInspectApp"
-            ReferencedContainer = "container:PropInspectApp.xcodeproj">
+            BuildableName = "FIELDPRO
+By PROPINSPEKT.app"
+            BlueprintName = "FIELDPRO
+By PROPINSPEKT"
+            ReferencedContainer = "container:FIELDPRO
+By PROPINSPEKT.xcodeproj">
          </BuildableReference>
       </BuildableProductRunnable>
    </LaunchAction>
@@ -72,9 +81,12 @@
          <BuildableReference
             BuildableIdentifier = "primary"
             BlueprintIdentifier = "13B07F861A680F5B00A75B9A"
-            BuildableName = "PropInspectApp.app"
-            BlueprintName = "PropInspectApp"
-            ReferencedContainer = "container:PropInspectApp.xcodeproj">
+            BuildableName = "FIELDPRO
+By PROPINSPEKT.app"
+            BlueprintName = "FIELDPRO
+By PROPINSPEKT"
+            ReferencedContainer = "container:FIELDPRO
+By PROPINSPEKT.xcodeproj">
          </BuildableReference>
       </BuildableProductRunnable>
    </ProfileAction>
