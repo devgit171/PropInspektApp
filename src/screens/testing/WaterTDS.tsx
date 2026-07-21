@@ -11,9 +11,11 @@ import Icon from 'react-native-vector-icons/MaterialIcons'
 export default function WaterTDS() {
   const activeApiProjectId = useInspectionStore(s => s.activeApiProjectId)
   const userId = useUserDetails(s => s.userDetails?.id)
-  const { addWaterTds, getTestingByProjectId, data, loading: apiLoading } = useUserApis()
+  const { createWater, updateWater, getWaterByProjectId, data, loading: apiLoading } = useUserApis()
 
   const [tds, setTds] = useState('')
+  const [waterId, setWaterId] = useState<string | null>(null)
+  const [status, setStatus] = useState('')
   const [notes, setNotes] = useState('')
   const [saving, setSaving] = useState(false)
   const [toast, setToast] = useState<string | null>(null)
@@ -22,18 +24,20 @@ export default function WaterTDS() {
   useEffect(() => {
     if (activeApiProjectId) {
       fetchPhase.current = true
-      getTestingByProjectId(activeApiProjectId)
+      getWaterByProjectId(activeApiProjectId)
     }
   }, [activeApiProjectId])
 
   useEffect(() => {
     if (fetchPhase.current && data) {
       fetchPhase.current = false
-      const waterArr = data?.water || data?.data?.water || []
-      if (waterArr.length > 0) {
-        const first = waterArr[0]
-        setTds(String(first.tdsValue || first.reading || ''))
-        setNotes(first.note || first.notes || '')
+      const items = data?.data || []
+      if (items.length > 0) {
+        const first = items[0]
+        setTds(String(first.reading || ''))
+        setWaterId(first._id || null)
+        setStatus(first.status || '')
+        setNotes(first.note || '')
       }
     }
   }, [data])
@@ -46,9 +50,25 @@ export default function WaterTDS() {
   const handleSave = async () => {
     if (!activeApiProjectId || !userId) return
     setSaving(true)
-    await addWaterTds({ payload: { projectId: activeApiProjectId, user_id: userId, water: [{ reading: parseFloat(tds) || 0, note: notes }] } })
-    setSaving(false)
-    showToast('Saved successfully')
+    try {
+      const payload = {
+        projectId: activeApiProjectId,
+        user_id: userId,
+        reading: parseFloat(tds) || 0,
+        status: result === 'good' ? 'Working' : 'Not Working',
+        note: notes,
+      }
+      if (waterId) {
+        await updateWater(waterId, { payload: { reading: payload.reading, status: payload.status, note: payload.note, user_id: userId } })
+      } else {
+        await createWater({ payload })
+      }
+      setSaving(false)
+      showToast('Saved successfully')
+    } catch {
+      setSaving(false)
+      showToast('Failed to save')
+    }
   }
 
   if (!activeApiProjectId) {
@@ -60,6 +80,8 @@ export default function WaterTDS() {
       </View>
     )
   }
+
+  const statusColor = status === 'Working' ? COLORS.green : status === 'Not Working' ? COLORS.red : COLORS.border
 
   return (
     <SafeAreaView style={styles.container}>
@@ -117,19 +139,15 @@ export default function WaterTDS() {
           </View>
         </View>
 
-        <Text style={styles.sectionTitle}>Quick Reference</Text>
-        <View style={styles.refRow}>
-          <View style={[styles.refCard, { backgroundColor: COLORS.greenBg }]}>
-            <Text style={[styles.refRange, { color: COLORS.greenD }]}>0–300 mg/L</Text>
-            <Text style={[styles.refStatus, { color: COLORS.greenD }]}>GOOD</Text>
-          </View>
-          <View style={[styles.refCard, { backgroundColor: COLORS.amberBg }]}>
-            <Text style={[styles.refRange, { color: COLORS.amberD }]}>301–500 mg/L</Text>
-            <Text style={[styles.refStatus, { color: COLORS.amberD }]}>ACCEPTABLE</Text>
-          </View>
-          <View style={[styles.refCard, { backgroundColor: COLORS.redL }]}>
-            <Text style={[styles.refRange, { color: COLORS.redD }]}>&gt;500 mg/L</Text>
-            <Text style={[styles.refStatus, { color: COLORS.redD }]}>FAIL</Text>
+        <View style={{ marginTop: 16 }}>
+          <Text style={styles.label}>Status</Text>
+          <View style={styles.statusRow}>
+            <TouchableOpacity style={[styles.statusBtn, { borderColor: COLORS.green }, status === 'Working' && { backgroundColor: COLORS.green }]} onPress={() => setStatus(status === 'Working' ? '' : 'Working')}>
+              <Text style={[styles.statusBtnText, { color: COLORS.green }, status === 'Working' && { color: '#fff' }]}>Working</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={[styles.statusBtn, { borderColor: COLORS.red }, status === 'Not Working' && { backgroundColor: COLORS.red }]} onPress={() => setStatus(status === 'Not Working' ? '' : 'Not Working')}>
+              <Text style={[styles.statusBtnText, { color: COLORS.red }, status === 'Not Working' && { color: '#fff' }]}>Not Working</Text>
+            </TouchableOpacity>
           </View>
         </View>
 
@@ -173,12 +191,10 @@ const styles = StyleSheet.create({
   resultVal: { fontSize: 16, fontWeight: '700', marginTop: 4 },
   resultLabel: { fontSize: 13, fontWeight: '700', marginTop: 2 },
   resultSub: { fontSize: 10, color: COLORS.ink3, marginTop: 3 },
-  sectionTitle: { fontSize: 11, fontWeight: '700', color: COLORS.ink2, marginBottom: 8 },
-  refRow: { flexDirection: 'row', gap: 8 },
-  refCard: { flex: 1, borderRadius: 8, padding: 10 },
-  refRange: { fontSize: 11, fontWeight: '700', marginBottom: 2 },
-  refStatus: { fontSize: 11, fontWeight: '600' },
   saveBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: COLORS.red, marginHorizontal: 12, marginBottom: 16, marginTop: 4, paddingVertical: 14, borderRadius: 12 },
   saveBtnDisabled: { opacity: 0.6 },
   saveBtnText: { color: '#fff', fontSize: 14, fontWeight: '700' },
+  statusRow: { flexDirection: 'row', gap: 10 },
+  statusBtn: { paddingVertical: 8, paddingHorizontal: 20, borderRadius: 20, borderWidth: 2 },
+  statusBtnText: { fontSize: 12, fontWeight: '700' },
 })

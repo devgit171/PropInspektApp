@@ -196,6 +196,8 @@ export default function LogIssue({ navigation }: any) {
     const options = { mediaType: 'photo' as const, quality: 0.7 as const, maxWidth: 1200, maxHeight: 1200 }
     const launcher = source === 'camera' ? launchCamera : launchImageLibrary
     const result = await launcher(options)
+    console.log("result====>",result);
+    
     if (result.assets && result.assets.length > 0 && result.assets[0].uri) {
       setPhotos(prev => [...prev, result.assets![0].uri!])
     }

@@ -54,7 +54,6 @@ export default function Login() {
 
   const navigation = useNavigation()
     const { fcmToken, loading, error } = useFCMToken();
-console.log("fcmToken==>",fcmToken);
 
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -79,9 +78,7 @@ console.log("fcmToken==>",fcmToken);
     return () => clearInterval(interval)
   }, [activeIndex])
 
-  useEffect(() => {
-    console.log("loginResponse",loginResponse);
-    
+  useEffect(() => {    
     if (loginResponse?.success === true) {
       setAccessToken(loginResponse?.token)
       setUserDetails(loginResponse?.data)

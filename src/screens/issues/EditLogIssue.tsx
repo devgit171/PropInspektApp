@@ -30,7 +30,11 @@ export default function EditLogIssue({ navigation, route }: any) {
   const userId = useUserDetails(s => s.userDetails?.id)
 
   const { updateIssue, data: apiRes, loading } = useUserApis()
+  console.log("apiRes==>",apiRes);
+  
   const { getIssueById: fetchIssue, data: fetchRes } = useUserApis()
+  console.log("fetchRes",fetchRes);
+  
   const { getCustomSpaces, data: getCustomSpacesRes, loading: spacesLoading } = useUserApis()
   const { createCustomSpace, data: createCustomSpaceRes, loading: creatingSpace } = useUserApis()
   const { getCategoryDefects, data: getCategoryDefectsRes, loading: catDefLoading } = useUserApis()
@@ -48,6 +52,8 @@ export default function EditLogIssue({ navigation, route }: any) {
   const [resolutionNote, setResolutionNote] = useState('')
   const [inspectionRemark, setInspectionRemark] = useState('')
   const [photos, setPhotos] = useState<string[]>([])
+  console.log("photos====>",photos);
+  
   const [saving, setSaving] = useState(false)
   const [photoMenuVisible, setPhotoMenuVisible] = useState(false)
 
@@ -60,12 +66,17 @@ export default function EditLogIssue({ navigation, route }: any) {
   const [customInput, setCustomInput] = useState('')
 
   useEffect(() => {
+    console.log("loggg here",issueID);
+    
     if (issueID) fetchIssue(issueID)
   }, [issueID])
 
   useEffect(() => {
+    console.log("fetchRes----->",fetchRes);
+    
     if (fetchRes?.success && fetchRes.data) {
       const d = fetchRes.data
+      console.log("d.photos---->",d.photos);
       setSpace(d.space || '')
       setCategory(d.category || '')
       setDefectType(d.defectType || '')

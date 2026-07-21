@@ -9,7 +9,7 @@ import { useUserDetails } from '../store/useUserDetails';
 
 export const useApiRequest = () => {
   const { accessToken } = useUserDetails();
-console.log("ac",accessToken);
+console.log("accessToken",accessToken);
 
   const [loading, setLoading] = useState<boolean>(false);
   const [data, setData] = useState<any | null>(null);  
@@ -24,7 +24,7 @@ console.log("ac",accessToken);
       }),
     []
   );
-
+  
   const fetchData = useCallback(
     async ({ url = '', method = 'get', payload = null }) => {
       setLoading(true);

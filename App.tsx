@@ -40,7 +40,6 @@ function App() {
                 // },
 
               }}
-
             >
               <Stack.Screen
                 name="Splash"

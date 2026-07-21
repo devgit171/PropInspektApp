@@ -25,8 +25,6 @@ export default function AdminInspectors() {
   const { getAllInspectors, data: getAllInspectorsRes, loading: inspectorsLoading } = useAdminApis();
   const { getActiveInspectors, data: getActiveInspectorsRes, loading: activeLoading } = useAdminApis();  
   const { createInspector, data: createInspectorRes, loading: createLoading,apiError } = useAdminApis();
-  console.log("createInspectorRes",createInspectorRes);
-  console.log("apiError",apiError);
   
   const { updateInspector, data: updateInspectorRes, loading: updating } = useAdminApis();
 
@@ -76,9 +74,7 @@ export default function AdminInspectors() {
     loadInspectors().finally(() => setInitialLoading(false));
   }, [loadInspectors]);
 
-  useEffect(() => {
-    console.log("createInspectorRes",createInspectorRes);
-    
+  useEffect(() => {    
     if (createInspectorRes?.success) {
       setModalVisible(false);
       showToast(`${form.role} created successfully`);
@@ -158,7 +154,6 @@ export default function AdminInspectors() {
     if (editId) {
       await updateInspector(editId, { payload });
     } else {
-      console.log("payload====>",payload);
       await createInspector({ payload });
     }
   };

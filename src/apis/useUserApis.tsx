@@ -114,6 +114,19 @@ export const useUserApis = () => {
     fetchData({ url: `api/testing/project/${projectId}`, method: 'get' });
   }, [fetchData]);
 
+  // ─── Water TDS ───────────────────────────────────────────
+  const createWater = useCallback(async ({ payload }: any) => {
+    fetchData({ url: 'api/water', method: 'post', payload });
+  }, [fetchData]);
+
+  const updateWater = useCallback(async (id: string, { payload }: any) => {
+    fetchData({ url: `api/water/${id}`, method: 'post', payload });
+  }, [fetchData]);
+
+  const getWaterByProjectId = useCallback(async (projectId: string) => {
+    fetchData({ url: `api/water/project/${projectId}`, method: 'get' });
+  }, [fetchData]);
+
   // ─── Custom Spaces ───────────────────────────────────────
   const getCustomSpaces = useCallback(async () => {
     fetchData({ url: 'api/quick-log-custom-spaces', method: 'get' });
@@ -184,6 +197,11 @@ export const useUserApis = () => {
     addWaterTds,
     addElectrical,
     getTestingByProjectId,
+
+    // Water TDS
+    createWater,
+    updateWater,
+    getWaterByProjectId,
 
     // Custom Spaces
     getCustomSpaces,

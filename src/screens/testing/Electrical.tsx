@@ -1,58 +1,99 @@
-import React, { useEffect, useState, useRef } from 'react'
-import { View, Text, TextInput, TouchableOpacity, ScrollView, StyleSheet, ActivityIndicator } from 'react-native'
+import React, { useState, useEffect, useRef } from 'react'
+import { View, Text, TextInput, TouchableOpacity, ScrollView, StyleSheet, ActivityIndicator, Image, Modal } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { useInspectionStore } from '../../store/useInspectionStore'
 import { useUserDetails } from '../../store/useUserDetails'
 import { COLORS, ELEC_PARAMS } from '../../constants/data'
-import { useUserApis } from '../../apis'
+import { useFormDataApis } from '../../apis'
 // @ts-ignore
 import Icon from 'react-native-vector-icons/MaterialIcons'
+import { launchCamera, launchImageLibrary } from 'react-native-image-picker'
+
+type ElecData = { statusType: string; reading: string; note: string; photos: string[] }
 
 export default function Electrical() {
   const activeApiProjectId = useInspectionStore(s => s.activeApiProjectId)
   const userId = useUserDetails(s => s.userDetails?.id)
-  const { addElectrical, getTestingByProjectId, data, loading: apiLoading } = useUserApis()
+  const { createElectrical, getElectricalByProjectId, data, loading: apiLoading } = useFormDataApis()
 
-  const [results, setResults] = useState<Record<string, string>>({})
-  const [readings, setReadings] = useState<Record<string, string>>({})
+  const [elecData, setElecData] = useState<Record<string, ElecData>>({})
   const [saving, setSaving] = useState(false)
   const [toast, setToast] = useState<string | null>(null)
+  const [photoMenuVisible, setPhotoMenuVisible] = useState(false)
+  const [photoTargetProp, setPhotoTargetProp] = useState<string | null>(null)
   const fetchPhase = useRef(false)
 
   useEffect(() => {
     if (activeApiProjectId) {
       fetchPhase.current = true
-      getTestingByProjectId(activeApiProjectId)
+      console.log("calling getElectricalByProjectId for project==>", activeApiProjectId)
+      getElectricalByProjectId(activeApiProjectId)
     }
   }, [activeApiProjectId])
 
   useEffect(() => {
+    console.log("getElectrical response data===>", JSON.stringify(data, null, 2))
     if (fetchPhase.current && data) {
       fetchPhase.current = false
-      const elecArr = data?.electrical || data?.data?.electrical || []
-      const r: Record<string, string> = {}
-      const rd: Record<string, string> = {}
-      elecArr.forEach((item: any) => {
-        const paramName = Object.keys(item)[0]
-        const vals = item[paramName]
-        if (vals && paramName) {
-          const status = (vals.type || '').toLowerCase()
-          r[paramName] = status === 'positive' ? 'pass' : status === 'negative' ? 'fail' : status
-          if (vals.reading) rd[paramName] = String(vals.reading)
-          if (vals.note) rd[paramName + '_n'] = vals.note
+      const items = data?.data || []
+      console.log("parsed electrical items===>", items)
+      const parsed: Record<string, ElecData> = {}
+      items.forEach((item: any) => {
+        const paramName = item.space || item.name || ''
+        const match = ELEC_PARAMS.find(
+          p => p.name.toLowerCase() === paramName.toLowerCase() || p.prop === paramName.toLowerCase(),
+        )
+        const prop = match?.prop || paramName.toLowerCase().replace(/\s+/g, '')
+        parsed[prop] = {
+          statusType: item.statusType || '',
+          reading: item.reading || '',
+          note: item.note || '',
+          photos: item.photos?.map((p: any) => p.url) || [],
         }
       })
-      setResults(r)
-      setReadings(rd)
+      console.log("parsed elecData===>", parsed)
+      setElecData(parsed)
     }
   }, [data])
 
+  const updateElec = (prop: string, partial: Partial<ElecData>) => {
+    setElecData(prev => {
+      const existing = prev[prop] || { statusType: '', reading: '', note: '', photos: [] }
+      return { ...prev, [prop]: { ...existing, ...partial } }
+    })
+  }
+
   const toggleResult = (prop: string) => {
-    setResults(prev => ({ ...prev, [prop]: prev[prop] === 'pass' ? '' : 'pass' }))
+    const current = elecData[prop]?.statusType || ''
+    updateElec(prop, { statusType: current === 'Positive' ? '' : 'Positive' })
   }
 
   const toggleFail = (prop: string) => {
-    setResults(prev => ({ ...prev, [prop]: prev[prop] === 'fail' ? '' : 'fail' }))
+    const current = elecData[prop]?.statusType || ''
+    updateElec(prop, { statusType: current === 'Negative' ? '' : 'Negative' })
+  }
+
+  const pickImage = async (source: 'camera' | 'gallery') => {
+    setPhotoMenuVisible(false)
+    const prop = photoTargetProp
+    if (!prop) return
+    const options = { mediaType: 'photo' as const, quality: 0.7 as const, maxWidth: 1200, maxHeight: 1200 }
+    const launcher = source === 'camera' ? launchCamera : launchImageLibrary
+    const result = await launcher(options)
+    if (result.assets && result.assets.length > 0 && result.assets[0].uri) {
+      const uris = result.assets.map(a => a.uri).filter(Boolean) as string[]
+      updateElec(prop, { photos: [...(elecData[prop]?.photos || []), ...uris] })
+    }
+  }
+
+  const pickPhotos = (prop: string) => {
+    setPhotoTargetProp(prop)
+    setPhotoMenuVisible(true)
+  }
+
+  const removePhoto = (prop: string, index: number) => {
+    const existing = elecData[prop]?.photos || []
+    updateElec(prop, { photos: existing.filter((_, i) => i !== index) })
   }
 
   const showToast = (msg: string) => { setToast(msg); setTimeout(() => setToast(null), 2500) }
@@ -60,18 +101,31 @@ export default function Electrical() {
   const handleSave = async () => {
     if (!activeApiProjectId || !userId) return
     setSaving(true)
-    const electrical = ELEC_PARAMS
-      .filter(p => results[p.prop])
-      .map(p => ({
-        [p.name]: {
-          type: results[p.prop] === 'pass' ? 'Positive' : 'Negative',
-          note: readings[p.prop + '_n'] || '',
-          reading: readings[p.prop + '_v'] || undefined,
-        },
-      }))
-    await addElectrical({ payload: { projectId: activeApiProjectId, user_id: userId, electrical } })
-    setSaving(false)
-    showToast('Saved successfully')
+    try {
+      const entries = Object.entries(elecData).filter(([_, v]) => v.statusType)
+      for (const [prop, v] of entries) {
+        const param = ELEC_PARAMS.find(p => p.prop === prop)
+        const formData = new FormData()
+        formData.append('projectId', activeApiProjectId)
+        formData.append('user_id', userId)
+        formData.append('statusType', v.statusType)
+        formData.append('note', v.note || '')
+        if (v.reading) formData.append('reading', v.reading)
+        v.photos?.forEach((uri) => {
+          formData.append('photos', {
+            uri,
+            type: 'image/jpeg',
+            name: uri.split('/').pop() || 'photo.jpg',
+          } as any)
+        })
+        await createElectrical(formData)
+      }
+      setSaving(false)
+      showToast('Saved successfully')
+    } catch {
+      setSaving(false)
+      showToast('Failed to save')
+    }
   }
 
   if (!activeApiProjectId) {
@@ -99,9 +153,8 @@ export default function Electrical() {
         </View>
 
         {ELEC_PARAMS.map((param) => {
-          const result = results[param.prop] || ''
-          const reading = readings[param.prop + '_v'] || ''
-          const cardBorder = result === 'pass' ? COLORS.green : result === 'fail' ? COLORS.red : COLORS.border
+          const d = elecData[param.prop] || { statusType: '', reading: '', note: '', photos: [] }
+          const cardBorder = d.statusType === 'Positive' ? COLORS.green : d.statusType === 'Negative' ? COLORS.red : COLORS.border
 
           return (
             <View key={param.prop} style={[styles.card, { borderLeftColor: cardBorder, borderLeftWidth: 4 }]}>
@@ -118,11 +171,11 @@ export default function Electrical() {
                 </View>
 
                 <View style={styles.pfRow}>
-                  <TouchableOpacity style={[styles.pfBtn, styles.passBtn, result === 'pass' && styles.passBtnActive]} onPress={() => toggleResult(param.prop)}>
-                    <Text style={[styles.pfBtnText, result === 'pass' && styles.pfBtnTextActive]}>✓ PASS</Text>
+                  <TouchableOpacity style={[styles.pfBtn, styles.passBtn, d.statusType === 'Positive' && styles.passBtnActive]} onPress={() => toggleResult(param.prop)}>
+                    <Text style={[styles.pfBtnText, d.statusType === 'Positive' && styles.pfBtnTextActive]}>✓ PASS</Text>
                   </TouchableOpacity>
-                  <TouchableOpacity style={[styles.pfBtn, styles.failBtn, result === 'fail' && styles.failBtnActive]} onPress={() => toggleFail(param.prop)}>
-                    <Text style={[styles.pfBtnText, result === 'fail' && styles.pfBtnTextActive]}>✕ FAIL</Text>
+                  <TouchableOpacity style={[styles.pfBtn, styles.failBtn, d.statusType === 'Negative' && styles.failBtnActive]} onPress={() => toggleFail(param.prop)}>
+                    <Text style={[styles.pfBtnText, d.statusType === 'Negative' && styles.pfBtnTextActive]}>✕ FAIL</Text>
                   </TouchableOpacity>
                 </View>
               </View>
@@ -130,16 +183,33 @@ export default function Electrical() {
               {param.needsReading && (
                 <View style={styles.readingRow}>
                   <Text style={styles.readingLabel}>{param.readingLabel}</Text>
-                  <TextInput style={styles.readingInput} placeholder={param.readingPlaceholder} placeholderTextColor={COLORS.ink4} keyboardType="decimal-pad" value={reading} onChangeText={(v) => setReadings(prev => ({ ...prev, [param.prop + '_v']: v }))} />
+                  <TextInput style={styles.readingInput} placeholder={param.readingPlaceholder} placeholderTextColor={COLORS.ink4} keyboardType="decimal-pad" value={d.reading} onChangeText={(v) => updateElec(param.prop, { reading: v })} />
                 </View>
               )}
 
-              {result && (
-                <View style={[styles.resultBox, result === 'pass' ? styles.resultPass : styles.resultFail]}>
-                  <Text style={[styles.resultText, { color: result === 'pass' ? COLORS.greenD : COLORS.redD }]}>
-                    {result === 'pass' ? '✓ ' : '✕ '}
-                    {result === 'pass' ? param.passDesc : param.failDesc}
-                  </Text>
+              {d.statusType && (
+                <View style={styles.expandedSection}>
+                  <View style={styles.field}>
+                    <Text style={styles.label}>Notes</Text>
+                    <TextInput style={[styles.input, { minHeight: 50, textAlignVertical: 'top' }]} placeholder="Observations…" placeholderTextColor={COLORS.ink4} value={d.note} onChangeText={(v) => updateElec(param.prop, { note: v })} multiline />
+                  </View>
+                  <View style={styles.field}>
+                    <Text style={styles.label}>Photos ({d.photos.length})</Text>
+                    <View style={styles.photoGrid}>
+                      {d.photos.map((uri, i) => (
+                        <View key={i} style={styles.photoThumbWrap}>
+                          <Image source={{ uri }} style={styles.photoThumb} />
+                          <TouchableOpacity style={styles.photoRemove} onPress={() => removePhoto(param.prop, i)}>
+                            <Icon name="close" size={14} color="#fff" />
+                          </TouchableOpacity>
+                        </View>
+                      ))}
+                      <TouchableOpacity style={styles.photoAdd} onPress={() => pickPhotos(param.prop)}>
+                        <Icon name="add-photo-alternate" size={22} color={COLORS.ink4} />
+                        <Text style={styles.photoAddText}>Add</Text>
+                      </TouchableOpacity>
+                    </View>
+                  </View>
                 </View>
               )}
             </View>
@@ -151,6 +221,25 @@ export default function Electrical() {
         {saving ? <ActivityIndicator size="small" color="#fff" /> : <Icon name="save" size={18} color="#fff" />}
         <Text style={styles.saveBtnText}>{saving ? 'Saving…' : 'Save to Server'}</Text>
       </TouchableOpacity>
+
+      <Modal visible={photoMenuVisible} transparent animationType="fade">
+        <TouchableOpacity style={styles.modalOverlay} activeOpacity={1} onPress={() => setPhotoMenuVisible(false)}>
+          <View style={styles.photoMenu}>
+            <Text style={styles.photoMenuTitle}>Add Photo</Text>
+            <TouchableOpacity style={styles.photoMenuItem} onPress={() => pickImage('camera')}>
+              <Icon name="camera-alt" size={22} color={COLORS.ink} />
+              <Text style={styles.photoMenuItemText}>Camera</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={styles.photoMenuItem} onPress={() => pickImage('gallery')}>
+              <Icon name="photo-library" size={22} color={COLORS.ink} />
+              <Text style={styles.photoMenuItemText}>Gallery</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={styles.photoMenuCancel} onPress={() => setPhotoMenuVisible(false)}>
+              <Text style={styles.photoMenuCancelText}>Cancel</Text>
+            </TouchableOpacity>
+          </View>
+        </TouchableOpacity>
+      </Modal>
     </SafeAreaView>
   )
 }
@@ -184,11 +273,21 @@ const styles = StyleSheet.create({
   readingRow: { flexDirection: 'row', alignItems: 'center', padding: 10, borderTopWidth: 1, borderTopColor: COLORS.border, backgroundColor: COLORS.bg, gap: 10 },
   readingLabel: { fontSize: 11, fontWeight: '600', color: COLORS.ink2 },
   readingInput: { width: 120, borderWidth: 1, borderColor: COLORS.border, borderRadius: 6, padding: 6, fontSize: 14, fontWeight: '600', color: COLORS.ink, textAlign: 'center', backgroundColor: COLORS.surface },
-  resultBox: { padding: 10, borderTopWidth: 1, borderTopColor: COLORS.border },
-  resultPass: { backgroundColor: '#f0fff4' },
-  resultFail: { backgroundColor: COLORS.redXL },
-  resultText: { fontSize: 12, fontWeight: '500', lineHeight: 17 },
-  saveBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: COLORS.red, marginHorizontal: 12, marginBottom: 16, marginTop: 4, paddingVertical: 14, borderRadius: 12 },
-  saveBtnDisabled: { opacity: 0.6 },
-  saveBtnText: { color: '#fff', fontSize: 14, fontWeight: '700' },
+  expandedSection: { padding: 12, borderTopWidth: 1, borderTopColor: COLORS.border, backgroundColor: COLORS.bg },
+  field: { marginBottom: 10 },
+  label: { fontSize: 10, fontWeight: '600', color: COLORS.ink3, textTransform: 'uppercase', marginBottom: 4 },
+  input: { borderWidth: 1, borderColor: COLORS.border, borderRadius: 6, padding: 8, fontSize: 12, color: COLORS.ink, backgroundColor: COLORS.surface },
+  photoGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  photoThumbWrap: { position: 'relative', width: 72, height: 72, borderRadius: 8, overflow: 'hidden' },
+  photoThumb: { width: 72, height: 72 },
+  photoRemove: { position: 'absolute', top: 2, right: 2, backgroundColor: 'rgba(0,0,0,0.6)', borderRadius: 10, width: 20, height: 20, alignItems: 'center', justifyContent: 'center' },
+  photoAdd: { width: 72, height: 72, borderRadius: 8, borderWidth: 1.5, borderColor: COLORS.border2, borderStyle: 'dashed', alignItems: 'center', justifyContent: 'center' },
+  photoAddText: { fontSize: 10, color: COLORS.ink4, marginTop: 2 },
+  modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'flex-end' },
+  photoMenu: { backgroundColor: COLORS.surface, borderTopLeftRadius: 16, borderTopRightRadius: 16, padding: 20, paddingBottom: 36 },
+  photoMenuTitle: { fontSize: 15, fontWeight: '700', color: COLORS.ink, marginBottom: 16, textAlign: 'center' },
+  photoMenuItem: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 14, borderTopWidth: 1, borderTopColor: COLORS.border },
+  photoMenuItemText: { fontSize: 14, color: COLORS.ink, fontWeight: '500' },
+  photoMenuCancel: { marginTop: 8, paddingVertical: 14, alignItems: 'center', backgroundColor: COLORS.bg, borderRadius: 10 },
+  photoMenuCancelText: { fontSize: 14, color: COLORS.ink3, fontWeight: '600' },
 })
