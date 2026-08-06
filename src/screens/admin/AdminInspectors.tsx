@@ -1,13 +1,14 @@
 import React, { useEffect, useState, useCallback, useMemo } from 'react';
 import {
   View, Text, TextInput, TouchableOpacity, ScrollView,
-  Modal, Alert, StyleSheet, ActivityIndicator,
+  Modal, Alert, StyleSheet, ActivityIndicator, Switch,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Icon from 'react-native-vector-icons/MaterialIcons';
 import { COLORS } from '../../constants/data';
 import { useAdminApis } from '../../apis';
 import { useUserDetails } from '../../store/useUserDetails';
+import { SkeletonGrid } from '../../components/common/Skeleton';
 
 const emptyForm = {
   inspectorName: '',
@@ -15,6 +16,7 @@ const emptyForm = {
   email: '',
   password: '',
   role: 'Inspector',
+  isActive: true,
   managerialInspectors: [] as string[],
   user_id: '',
 };
@@ -85,6 +87,7 @@ export default function AdminInspectors() {
   }, [createInspectorRes]);
 
   useEffect(() => {
+    
     if (updateInspectorRes?.success) {
       setModalVisible(false);
       showToast(`${form.role} updated successfully`);
@@ -127,9 +130,11 @@ export default function AdminInspectors() {
       inspectorPhone: p.inspectorPhone || p.phone || '',
       email: p.email || '',
       password: '',
+      isActive: p?.isActive ?? p?.status === 'active',
       role: p.role || 'Inspector',
       managerialInspectors: p.managerialInspectors || [],
       user_id: userDetails?.id || '',
+
     });
     setModalVisible(true);
   };
@@ -149,7 +154,9 @@ export default function AdminInspectors() {
       return;
     }
     const payload: any = { ...form, inspectorName: form.inspectorName.trim() };
-    if (editId) delete payload.password;
+    if (editId && !payload.password.trim()) {
+      delete payload.password;
+    }
 
     if (editId) {
       await updateInspector(editId, { payload });
@@ -185,10 +192,17 @@ export default function AdminInspectors() {
 
   if (initialLoading) {
     return (
-      <View style={styles.centered}>
-        <ActivityIndicator size="large" color={COLORS.red} />
-        <Text style={styles.loadingText}>Loading users…</Text>
-      </View>
+      <SafeAreaView style={styles.container}>
+        <View style={styles.header}>
+          <View>
+            <Text style={styles.title}>Users</Text>
+            <Text style={styles.subtitle}>Manage inspection users</Text>
+          </View>
+        </View>
+        <ScrollView contentContainerStyle={styles.content}>
+          <SkeletonGrid count={6} containerStyle={{ marginTop: 12 }} />
+        </ScrollView>
+      </SafeAreaView>
     );
   }
 
@@ -254,9 +268,11 @@ export default function AdminInspectors() {
       </View>
 
       <ScrollView contentContainerStyle={styles.content}>
-        {loading && !modalVisible && (
+        {loading && !modalVisible && inspectors.length === 0 ? (
+          <SkeletonGrid count={6} containerStyle={{ marginTop: 12 }} />
+        ) : loading && !modalVisible ? (
           <ActivityIndicator size="small" color={COLORS.red} style={{ paddingVertical: 20 }} />
-        )}
+        ) : null}
 
         {!loading && inspectors.length === 0 ? (
           <View style={styles.emptySection}>
@@ -431,6 +447,23 @@ export default function AdminInspectors() {
                   </TouchableOpacity>
                 </View>
               )}
+
+              <View style={styles.field}>
+                <View style={styles.activeRow}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.label}>Active</Text>
+                    <Text style={styles.activeHint}>
+                      {form.isActive ? 'User is active and can log in' : 'User is inactive and cannot log in'}
+                    </Text>
+                  </View>
+                  <Switch
+                    value={form.isActive}
+                    onValueChange={v => setForm(f => ({ ...f, isActive: v }))}
+                    trackColor={{ false: COLORS.border2, true: COLORS.green }}
+                    thumbColor="#fff"
+                  />
+                </View>
+              </View>
 
             </ScrollView>
             <View style={styles.modalFooter}>
@@ -696,6 +729,8 @@ const styles = StyleSheet.create({
   input: { borderWidth: 1, borderColor: COLORS.border2, borderRadius: 8, padding: 10, fontSize: 13, color: COLORS.ink, backgroundColor: '#f9f9f9' },
   row2: { flexDirection: 'row', gap: 14 },
   roleRow: { flexDirection: 'row', gap: 6 },
+  activeRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  activeHint: { fontSize: 11, color: COLORS.ink4, marginTop: 2 },
   roleBtn: { paddingVertical: 6, paddingHorizontal: 14, borderRadius: 20, borderWidth: 1.5, borderColor: COLORS.border2 },
   roleBtnActive: { backgroundColor: COLORS.red, borderColor: COLORS.red },
   roleBtnText: { fontSize: 12, color: COLORS.ink2 },

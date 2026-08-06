@@ -1,13 +1,14 @@
-import React, { useEffect, useMemo, useState } from 'react'
+import React, { useEffect, useMemo, useState, useCallback } from 'react'
 import {
   View, Text, TouchableOpacity, ScrollView, StyleSheet,
   ActivityIndicator, TextInput, Modal, Alert,
 } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
-import { useNavigation } from '@react-navigation/native'
+import { useNavigation, useFocusEffect } from '@react-navigation/native'
 import { useInspectionStore } from '../../store/useInspectionStore'
 import { COLORS } from '../../constants/data'
 import { useUserApis } from '../../apis'
+import { Skeleton, SkeletonList } from '../../components/common/Skeleton'
 // @ts-ignore
 import Icon from 'react-native-vector-icons/MaterialIcons'
 
@@ -24,7 +25,11 @@ export default function WalkthroughOverview() {
   const [newSpace, setNewSpace] = useState('')
   const [creating, setCreating] = useState(false)
 
-  useEffect(() => { getCustomSpaces() }, [getCustomSpaces])
+  useFocusEffect(
+    useCallback(() => {
+      getCustomSpaces()
+    }, [getCustomSpaces])
+  )
 
   const spaces: string[] = useMemo(() => {
     if (getCustomSpacesRes?.success && Array.isArray(getCustomSpacesRes.data)) {
@@ -84,10 +89,31 @@ export default function WalkthroughOverview() {
 
   if (loading) {
     return (
-      <View style={[styles.container, { justifyContent: 'center', alignItems: 'center' }]}>
-        <ActivityIndicator size="large" color={COLORS.red} />
-        <Text style={{ marginTop: 12, fontSize: 13, color: COLORS.ink3 }}>Loading spaces…</Text>
-      </View>
+      <SafeAreaView style={styles.container}>
+        <View style={styles.summary}>
+          <Skeleton width={180} height={18} />
+          <View style={styles.summaryRow}>
+            <View style={styles.summaryStat}>
+              <Skeleton width={40} height={22} />
+              <Skeleton width={70} height={10} style={{ marginTop: 6 }} />
+            </View>
+            <View style={styles.summaryDivider} />
+            <View style={styles.summaryStat}>
+              <Skeleton width={40} height={22} />
+              <Skeleton width={70} height={10} style={{ marginTop: 6 }} />
+            </View>
+            <View style={styles.summaryDivider} />
+            <View style={styles.summaryStat}>
+              <Skeleton width={40} height={22} />
+              <Skeleton width={70} height={10} style={{ marginTop: 6 }} />
+            </View>
+          </View>
+          <Skeleton width="100%" height={8} style={{ marginTop: 14 }} />
+        </View>
+        <ScrollView style={styles.list} contentContainerStyle={{ padding: 16, paddingBottom: 100 }}>
+          <SkeletonList count={5} avatar lines={2} />
+        </ScrollView>
+      </SafeAreaView>
     )
   }
 

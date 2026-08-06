@@ -1,25 +1,85 @@
-import React, { useState, useEffect, useRef } from 'react'
+import React, { useState, useEffect, useRef, useMemo } from 'react'
 import { View, Text, TextInput, TouchableOpacity, ScrollView, StyleSheet, ActivityIndicator, Image, Modal } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { useInspectionStore } from '../../store/useInspectionStore'
 import { useUserDetails } from '../../store/useUserDetails'
-import { COLORS, SLOPE_AREAS, SLOPE_DRAIN_TIMES, SLOPE_POOLING } from '../../constants/data'
+import { COLORS, SLOPE_DRAIN_TIMES, SLOPE_POOLING } from '../../constants/data'
 import SelectDropdown from '../../components/shared/SelectDropdown'
-import { useFormDataApis } from '../../apis'
+import { useFormDataApis, useUserApis } from '../../apis'
+import { SkeletonList } from '../../components/common/Skeleton'
 // @ts-ignore
 import Icon from 'react-native-vector-icons/MaterialIcons'
 import { launchCamera, launchImageLibrary } from 'react-native-image-picker'
 
-type SlopeData = { result: string; drainTime: string; pooling: string; notes: string; photos: string[]; slopeId?: string }
+type PhotoObj = { url: string; public_id?: string; _id?: string }
+type SlopeData = { result: string; drainTime: string; pooling: string; notes: string; photos: PhotoObj[]; slopeId?: string }
+type Area = { id: string; name: string; icon: string; desc: string }
 
-export default function SlopeTests() {
-  console.log("indaiaaaaa");
-  
+const SPACE_ICONS: Record<string, string> = {
+  balcony: 'park',
+  kitchen: 'kitchen',
+  dining: 'restaurant',
+  living: 'weekend',
+  lobby: 'meeting_room',
+  passage: 'stairs',
+  study: 'menu_book',
+  tank: 'water_tank',
+  terrace: 'roofing',
+  utility: 'local_laundry_service',
+  wash: 'water_drop',
+  bedroom: 'bed',
+  bathroom: 'shower',
+  pooja: 'self_improvement',
+}
+
+const SPACE_DESCS: Record<string, string> = {
+  balcony: 'Wet zone — water must drain completely.',
+  kitchen: 'Check slope under sink and floor drain.',
+  dining: 'Verify floor slope toward drain.',
+  living: 'Verify floor slope toward drain.',
+  lobby: 'Check slope and drainage channels.',
+  passage: 'Check slope along passageway.',
+  study: 'Verify floor slope toward drain.',
+  tank: 'Critical — standing water causes seepage.',
+  terrace: 'Standing water causes seepage.',
+  utility: 'Washing machine drainage area.',
+  wash: 'Hand wash / service water area.',
+  bedroom: 'Verify floor slope toward drain.',
+  bathroom: 'Full wet area — pour water, check drain.',
+  pooja: 'Verify floor slope toward drain.',
+}
+
+const getSpaceMeta = (name: string): Area => {
+  const key = name.toLowerCase()
+  const iconKey = Object.keys(SPACE_ICONS).find(k => key.includes(k))
+  return {
+    id: key.replace(/\s+/g, ''),
+    name,
+    icon: iconKey ? SPACE_ICONS[iconKey] : 'water',
+    desc: iconKey ? SPACE_DESCS[iconKey] : 'Verify slope and drainage in this area.',
+  }
+}
+
+export default function SlopeTests() {  
   const activeApiProjectId = useInspectionStore(s => s.activeApiProjectId)
+    const { getCustomSpaces, data: customSpacesRes } = useUserApis()
+  
   const userId = useUserDetails(s => s.userDetails?.id)
-  const { createSlope, getSlopesByProjectId, data, loading: apiLoading } = useFormDataApis()
-
+  const { createSlope, updateSlope, getSlopesByProjectId, data, loading: apiLoading } = useFormDataApis()
+  
+    const areas: Area[] = useMemo(() => {
+      if (customSpacesRes?.success && Array.isArray(customSpacesRes.data)) {
+        return customSpacesRes.data
+          .map((item: any) => item.customSpace || item)
+          .filter(Boolean)
+          .map(getSpaceMeta)
+      }
+      return []
+    }, [customSpacesRes])
+    
+    
   const [slopeData, setSlopeData] = useState<Record<string, SlopeData>>({})
+  
   const [expanded, setExpanded] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const [toast, setToast] = useState<string | null>(null)
@@ -35,24 +95,20 @@ export default function SlopeTests() {
   }, [activeApiProjectId])
 
   useEffect(() => {
-    
     if (fetchPhase.current && data) {
       fetchPhase.current = false
       const raw = data?.data || data || []
       const slopes = Array.isArray(raw) ? raw : []
       const parsed: Record<string, SlopeData> = {}
       slopes.forEach((item: any) => {
-        const areaName = item.space || ''
-        const match = SLOPE_AREAS.find(
-          a => a.name.toLowerCase() === areaName.toLowerCase() || a.id === areaName.toLowerCase(),
-        )
-        const areaId = match?.id || areaName.toLowerCase().replace(/\s+/g, '')
+      const areaName = item.space || ''
+        const areaId = areaName.toLowerCase().replace(/\s+/g, '')
         parsed[areaId] = {
           result: item.slopeType?.toLowerCase() === 'positive' ? 'pass' : item.slopeType?.toLowerCase() === 'negative' ? 'fail' : '',
           drainTime: item.drainTime || '',
           pooling: item.pooling || '',
           notes: item.note || '',
-          photos: item.photos?.map((p: any) => p.url) || [],
+          photos: item.photos?.map((p: any) => ({ url: p.url, public_id: p.public_id, _id: p._id })) || [],
           slopeId: item._id,
         }
       })
@@ -60,9 +116,13 @@ export default function SlopeTests() {
     }
   }, [data])
 
+      useEffect(() => { getCustomSpaces() }, [])
+
+
+
   const updateArea = (areaId: string, partial: Partial<SlopeData>) => {
     setSlopeData(prev => {
-      const existing = prev[areaId] || { result: '', drainTime: '', pooling: '', notes: '', photos: [] }
+      const existing = prev[areaId] || { result: '', drainTime: '', pooling: '', notes: '', photos: [] as PhotoObj[] }
       return { ...prev, [areaId]: { ...existing, ...partial } }
     })
   }
@@ -75,8 +135,8 @@ export default function SlopeTests() {
     const launcher = source === 'camera' ? launchCamera : launchImageLibrary
     const result = await launcher(options)
     if (result.assets && result.assets.length > 0 && result.assets[0].uri) {
-      const uris = result.assets.map(a => a.uri).filter(Boolean) as string[]
-      updateArea(areaId, { photos: [...(slopeData[areaId]?.photos || []), ...uris] })
+      const newPhotos: PhotoObj[] = result.assets.map(a => ({ url: a.uri! }))
+      updateArea(areaId, { photos: [...(slopeData[areaId]?.photos || []), ...newPhotos] })
     }
   }
 
@@ -85,9 +145,17 @@ export default function SlopeTests() {
     setPhotoMenuVisible(true)
   }
 
-  const removePhoto = (areaId: string, index: number) => {
+
+  const removePhoto = async (areaId: string, index: number) => {
     const existing = slopeData[areaId]?.photos || []
-    updateArea(areaId, { photos: existing.filter((_, i) => i !== index) })
+    const photo = existing[index]
+    const slopeId = slopeData[areaId]?.slopeId
+    if (!photo?.public_id || !slopeId) {
+      updateArea(areaId, { photos: existing.filter((_, i) => i !== index) })
+      return
+    }
+      
+      updateArea(areaId, { photos: existing.filter((_, i) => i !== index) })
   }
 
   const showToast = (msg: string) => { setToast(msg); setTimeout(() => setToast(null), 2500) }
@@ -98,7 +166,8 @@ export default function SlopeTests() {
     try {
       const entries = Object.entries(slopeData).filter(([_, v]) => v.result)
       for (const [areaId, v] of entries) {
-        const area = SLOPE_AREAS.find(a => a.id === areaId)
+
+        const area = areas.find(a => a.id === areaId)
         const formData = new FormData()
         formData.append('projectId', activeApiProjectId)
         formData.append('space', area?.name || areaId)
@@ -107,15 +176,26 @@ export default function SlopeTests() {
         formData.append('user_id', userId)
         if (v.drainTime) formData.append('drainTime', v.drainTime)
         if (v.pooling) formData.append('pooling', v.pooling)
-        v.photos?.forEach((uri) => {
-          formData.append('photos', {
-            uri,
-            type: 'image/jpeg',
-            name: uri.split('/').pop() || 'photo.jpg',
-          } as any)
+        if (v.slopeId) {
+          const existingPhotos = v.photos
+            ?.filter(p => p.public_id)
+            .map(p => ({ url: p.url, public_id: p.public_id }))
+          formData.append('existingPhotos', JSON.stringify(existingPhotos))
+        }
+        v.photos?.forEach((photo) => {
+          if (!photo.public_id) {
+            formData.append('photos', {
+              uri: photo.url,
+              type: 'image/jpeg',
+              name: photo.url.split('/').pop() || 'photo.jpg',
+            } as any)
+          }
         })
-        console.log("calling createSlope for area==>", areaId)
-        await createSlope(formData)
+        if (v.slopeId) {
+          await updateSlope(v.slopeId, formData)
+        } else {
+          await createSlope(formData)
+        }
       }
       setSaving(false)
       showToast('Saved successfully')
@@ -147,13 +227,17 @@ export default function SlopeTests() {
         <View style={styles.headerRow}>
           <View>
             <Text style={styles.title}>Drainage & Slope Inspection</Text>
-            <Text style={styles.subtitle}>{SLOPE_AREAS.length} default areas — test every wet zone</Text>
+            <Text style={styles.subtitle}>{areas.length} areas — test every wet zone</Text>
           </View>
           {apiLoading && <ActivityIndicator size="small" color={COLORS.red} />}
         </View>
 
-        {SLOPE_AREAS.map(area => {
-          const d = slopeData[area.id] || { result: '', drainTime: '', pooling: '', notes: '', photos: [] }
+        {areas.length === 0 ? (
+          <SkeletonList count={5} lines={2} />
+        ) : (
+          areas.map(area => {
+
+          const d = slopeData[area.id] || { result: '', drainTime: '', pooling: '', notes: '', photos: [] as PhotoObj[] }
           const isExpanded = expanded === area.id
           const borderColor = d.result === 'pass' ? COLORS.green : d.result === 'fail' ? COLORS.red : COLORS.border
 
@@ -194,9 +278,9 @@ export default function SlopeTests() {
                   <View style={styles.field}>
                     <Text style={styles.label}>Photos ({d.photos.length})</Text>
                     <View style={styles.photoGrid}>
-                      {d.photos.map((uri, i) => (
+                      {d.photos.map((photo, i) => (
                         <View key={i} style={styles.photoThumbWrap}>
-                          <Image source={{ uri }} style={styles.photoThumb} />
+                          <Image source={{ uri: photo.url }} style={styles.photoThumb} />
                           <TouchableOpacity style={styles.photoRemove} onPress={() => removePhoto(area.id, i)}>
                             <Icon name="close" size={14} color="#fff" />
                           </TouchableOpacity>
@@ -212,7 +296,8 @@ export default function SlopeTests() {
               )}
             </View>
           )
-        })}
+        })
+        )}
       </ScrollView>
 
       <TouchableOpacity style={[styles.saveBtn, saving && styles.saveBtnDisabled]} onPress={handleSave} disabled={saving || apiLoading} activeOpacity={0.8}>
@@ -248,6 +333,7 @@ const styles = StyleSheet.create({
   emptyContainer: { flex: 1, backgroundColor: COLORS.bg, alignItems: 'center', justifyContent: 'center', padding: 20 },
   emptyTitle: { fontSize: 16, fontWeight: '700', color: COLORS.ink, marginTop: 12 },
   emptyMessage: { fontSize: 12, color: COLORS.ink3, marginTop: 4, textAlign: 'center' },
+  loadingAreas: { alignItems: 'center', paddingVertical: 40, gap: 8 },
   toast: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: '#1e8449', paddingHorizontal: 16, paddingVertical: 10, marginHorizontal: 12, marginTop: 8, borderRadius: 8 },
   toastText: { color: '#fff', fontSize: 13, fontWeight: '600' },
   headerRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 },

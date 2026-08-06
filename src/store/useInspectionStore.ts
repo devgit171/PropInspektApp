@@ -79,11 +79,10 @@ function loadProjects(): { projects: Project[]; activeProjectId: string | null; 
   try {
     const raw = storage.getString('pi_projects')
     const active = storage.getString('pi_active')
-    const apiId = storage.getString('pi_active_api_id')
     return {
       projects: raw ? JSON.parse(raw) : [],
       activeProjectId: active || null,
-      activeApiProjectId: apiId || null,
+      activeApiProjectId: null,
     }
   } catch {
     return { projects: [], activeProjectId: null, activeApiProjectId: null }

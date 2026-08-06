@@ -1,12 +1,14 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react'
 import { View, Text, TextInput, TouchableOpacity, ScrollView, Image, StyleSheet, Alert, Modal } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
+import { useFocusEffect } from '@react-navigation/native'
 import { useInspectionStore } from '../../store/useInspectionStore'
 import { useUserDetails } from '../../store/useUserDetails'
 import { COLORS, SPACES } from '../../constants/data'
 import ChipSelector from '../../components/shared/ChipSelector'
 import { SeverityBadge } from '../../components/shared/Badges'
-import { useUserApis } from '../../apis'
+import { SkeletonChips } from '../../components/common/Skeleton'
+import { useUserApis, useFormDataApis } from '../../apis'
 // @ts-ignore
 import Icon from 'react-native-vector-icons/MaterialIcons'
 // @ts-ignore
@@ -34,7 +36,7 @@ export default function LogIssue({ navigation }: any) {
   const { createCustomSpace, data: createCustomSpaceRes, loading: creatingSpace } = useUserApis()
   const { getCategoryDefects, data: getCategoryDefectsRes, loading: catDefLoading } = useUserApis()
   const { createCategoryDefect, data: createCatDefectRes, loading: creatingDefect } = useUserApis()
-  const { createIssue, data: createIssueRes, loading: saving } = useUserApis()
+  const { createIssue, data: createIssueRes, loading: saving } = useFormDataApis()
 
   const [step, setStep] = useState(0)
   const [space, setSpace] = useState('')
@@ -62,8 +64,12 @@ export default function LogIssue({ navigation }: any) {
     setTimeout(() => setToast(null), 2500)
   }
 
-  useEffect(() => { getCustomSpaces() }, [])
-  useEffect(() => { getCategoryDefects() }, [])
+  useFocusEffect(
+    useCallback(() => {
+      getCustomSpaces()
+      getCategoryDefects()
+    }, [getCustomSpaces, getCategoryDefects])
+  )
 
   useEffect(() => {
     if (getCustomSpacesRes?.success && Array.isArray(getCustomSpacesRes.data)) {
@@ -112,6 +118,13 @@ export default function LogIssue({ navigation }: any) {
       setSeverity('Major'); setStatus('Open'); setPriority('Medium')
       setRecommendation(''); setPhotos([])
       setStep(0)
+      const nav: any = navigation
+      const hasTracker = nav?.getState?.()?.routes?.some((r: any) => r.name === 'IssueTracker')
+      if (hasTracker) {
+        nav.navigate('IssueTracker')
+      } else {
+        nav.navigate('Issues', { screen: 'IssueTracker' })
+      }
     } else if (createIssueRes && !createIssueRes.success) {
       showToast(createIssueRes.message || 'Failed to create issue', true)
     }
@@ -196,7 +209,6 @@ export default function LogIssue({ navigation }: any) {
     const options = { mediaType: 'photo' as const, quality: 0.7 as const, maxWidth: 1200, maxHeight: 1200 }
     const launcher = source === 'camera' ? launchCamera : launchImageLibrary
     const result = await launcher(options)
-    console.log("result====>",result);
     
     if (result.assets && result.assets.length > 0 && result.assets[0].uri) {
       setPhotos(prev => [...prev, result.assets![0].uri!])
@@ -209,7 +221,7 @@ export default function LogIssue({ navigation }: any) {
 
   const canNext = () => {
     if (step === 0) return !!space
-    if (step === 1) return !!category
+    if (step === 1) return !!category && !!defectType
     if (step === 2) return !!description.trim()
     return true
   }
@@ -217,6 +229,7 @@ export default function LogIssue({ navigation }: any) {
   const handleNext = () => {
     if (step === 0 && !space) { showToast('Select a space', true); return }
     if (step === 1 && !category) { showToast('Select a category', true); return }
+    if (step === 1 && !defectType) { showToast('Select a defect type', true); return }
     if (step === 2 && !description.trim()) { showToast('Enter a description', true); return }
     setStep(s => Math.min(s + 1, STEPS.length - 1))
   }
@@ -226,23 +239,36 @@ export default function LogIssue({ navigation }: any) {
   const handleSave = () => {
     if (!activeApiProjectId) { showToast('No project selected', true); return }
     if (!userId) { showToast('User not logged in', true); return }
-    createIssue({
-      payload: {
-        projectId: activeApiProjectId,
-        user_id: userId,
-        space,
-        category,
-        defectType,
-        description: description.trim(),
-        severity,
-        status,
-        priority,
-        photos,
-        resolutionStatus: null,
-        resolutionNote: null,
-        inspectionRemark: null,
-      },
+    const formData = new FormData()
+    const appendField = (key: string, value: any) => {
+      if (value !== null && value !== undefined && value !== '') {
+        formData.append(key, value)
+      }
+    }
+    appendField('projectId', activeApiProjectId)
+    appendField('user_id', userId)
+    appendField('space', space)
+    appendField('category', category)
+    appendField('defectType', defectType)
+    appendField('description', description.trim())
+    appendField('severity', severity)
+    appendField('status', status)
+    appendField('priority', priority)
+    appendField('resolutionStatus', null)
+    appendField('resolutionNote', null)
+    appendField('inspectionRemark', null)
+    photos.forEach(uri => {
+      if (uri.startsWith('http')) {
+        formData.append('photos', uri)
+      } else {
+        formData.append('photos', {
+          uri,
+          type: 'image/jpeg',
+          name: uri.split('/').pop() || 'photo.jpg',
+        } as any)
+      }
     })
+    createIssue(formData)
   }
 
   const Progress = () => (
@@ -278,7 +304,7 @@ export default function LogIssue({ navigation }: any) {
             <Text style={styles.stepTitle}>Where is the issue?</Text>
             <Text style={styles.stepHint}>Tap to select the space</Text>
             {spacesLoading ? (
-              <Text style={styles.hint}>Loading spaces…</Text>
+              <SkeletonChips count={6} />
             ) : (
               <ChipSelector items={allSpaces} selected={space} onSelect={handleSpaceSelect} />
             )}
@@ -299,7 +325,7 @@ export default function LogIssue({ navigation }: any) {
 
             <Text style={styles.label}>Category *</Text>
             {catDefLoading ? (
-              <Text style={styles.hint}>Loading categories…</Text>
+              <SkeletonChips count={6} />
             ) : (
               <ChipSelector items={allCategories} selected={category} onSelect={handleCategorySelect} />
             )}

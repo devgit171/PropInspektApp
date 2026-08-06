@@ -1,12 +1,13 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react'
-import { View, Text, TextInput, TouchableOpacity, ScrollView, Image, StyleSheet, Alert, Modal, ActivityIndicator } from 'react-native'
+import { View, Text, TextInput, TouchableOpacity, ScrollView, Image, StyleSheet, Modal, ActivityIndicator } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { useInspectionStore } from '../../store/useInspectionStore'
 import { useUserDetails } from '../../store/useUserDetails'
 import { COLORS, SPACES } from '../../constants/data'
 import ChipSelector from '../../components/shared/ChipSelector'
 import { SeverityBadge } from '../../components/shared/Badges'
-import { useUserApis } from '../../apis'
+import { Skeleton, SkeletonList, SkeletonChips } from '../../components/common/Skeleton'
+import { useUserApis, useFormDataApis } from '../../apis'
 // @ts-ignore
 import Icon from 'react-native-vector-icons/MaterialIcons'
 // @ts-ignore
@@ -24,16 +25,19 @@ interface ApiCategoryDefect {
   defects: ApiDefect[]
 }
 
+interface Photo {
+  uri: string
+  public_id?: string
+  _id?: string
+}
+
 export default function EditLogIssue({ navigation, route }: any) {
   const issueID = route?.params?.issueID
   const activeApiProjectId = useInspectionStore(s => s.activeApiProjectId)
   const userId = useUserDetails(s => s.userDetails?.id)
 
-  const { updateIssue, data: apiRes, loading } = useUserApis()
-  console.log("apiRes==>",apiRes);
-  
-  const { getIssueById: fetchIssue, data: fetchRes } = useUserApis()
-  console.log("fetchRes",fetchRes);
+  const { updateIssue } = useFormDataApis()
+  const { getIssueById: fetchIssue, data: fetchRes, loading: issueLoading } = useUserApis()
   
   const { getCustomSpaces, data: getCustomSpacesRes, loading: spacesLoading } = useUserApis()
   const { createCustomSpace, data: createCustomSpaceRes, loading: creatingSpace } = useUserApis()
@@ -51,8 +55,7 @@ export default function EditLogIssue({ navigation, route }: any) {
   const [resolutionStatus, setResolutionStatus] = useState('')
   const [resolutionNote, setResolutionNote] = useState('')
   const [inspectionRemark, setInspectionRemark] = useState('')
-  const [photos, setPhotos] = useState<string[]>([])
-  console.log("photos====>",photos);
+  const [photos, setPhotos] = useState<Photo[]>([])
   
   const [saving, setSaving] = useState(false)
   const [photoMenuVisible, setPhotoMenuVisible] = useState(false)
@@ -65,18 +68,21 @@ export default function EditLogIssue({ navigation, route }: any) {
   const [defectModalVisible, setDefectModalVisible] = useState(false)
   const [customInput, setCustomInput] = useState('')
 
+  const [toast, setToast] = useState<{ msg: string; err?: boolean } | null>(null)
+  const showToast = (msg: string, err?: boolean) => {
+    setToast({ msg, err })
+    setTimeout(() => setToast(null), 2500)
+  }
+
   useEffect(() => {
-    console.log("loggg here",issueID);
     
     if (issueID) fetchIssue(issueID)
   }, [issueID])
 
   useEffect(() => {
-    console.log("fetchRes----->",fetchRes);
     
     if (fetchRes?.success && fetchRes.data) {
       const d = fetchRes.data
-      console.log("d.photos---->",d.photos);
       setSpace(d.space || '')
       setCategory(d.category || '')
       setDefectType(d.defectType || '')
@@ -87,7 +93,9 @@ export default function EditLogIssue({ navigation, route }: any) {
       setResolutionStatus(d.resolutionStatus || '')
       setResolutionNote(d.resolutionNote || '')
       setInspectionRemark(d.inspectionRemark || '')
-      setPhotos(d.photos || [])
+      setPhotos((d.photos || []).map((p: any) =>
+        typeof p === 'string' ? { uri: p } : { uri: p.url, public_id: p.public_id, _id: p._id }
+      ))
     }
   }, [fetchRes])
 
@@ -192,19 +200,19 @@ export default function EditLogIssue({ navigation, route }: any) {
 
   const handleCustomSpaceCreate = () => {
     const val = customInput.trim()
-    if (!val) { Alert.alert('Required', 'Enter a space name.'); return }
+    if (!val) { showToast('Enter a space name', true); return }
     createCustomSpace({ payload: { customSpace: val } })
   }
 
   const handleCustomCategoryCreate = () => {
     const val = customInput.trim()
-    if (!val) { Alert.alert('Required', 'Enter a category name.'); return }
+    if (!val) { showToast('Enter a category name', true); return }
     createCategoryDefect({ payload: { customSpace: val } })
   }
 
   const handleCustomDefectCreate = () => {
     const val = customInput.trim()
-    if (!val) { Alert.alert('Required', 'Enter a defect name.'); return }
+    if (!val) { showToast('Enter a defect name', true); return }
     createCategoryDefect({ payload: { customSpace: val } })
   }
 
@@ -214,56 +222,90 @@ export default function EditLogIssue({ navigation, route }: any) {
     const launcher = source === 'camera' ? launchCamera : launchImageLibrary
     const result = await launcher(options)
     if (result.assets && result.assets.length > 0 && result.assets[0].uri) {
-      setPhotos(prev => [...prev, result.assets![0].uri!])
+      setPhotos(prev => [...prev, { uri: result.assets![0].uri! }])
     }
   }
 
-  const removePhoto = (index: number) => setPhotos(prev => prev.filter((_, i) => i !== index))
+  const removePhoto = (index: number) => {
+    setPhotos(prev => prev.filter((_, i) => i !== index))
+  }
 
   const handleSave = async () => {
     if (!issueID || !activeApiProjectId || !userId) {
-      Alert.alert('Error', 'Missing issue, project, or user info.')
+      showToast('Missing issue, project, or user info', true)
       return
     }
-    if (!space) { Alert.alert('Required', 'Select a space.'); return }
-    if (!category) { Alert.alert('Required', 'Select a category.'); return }
-    if (!description.trim()) { Alert.alert('Required', 'Enter a description.'); return }
+    if (!space) { showToast('Select a space', true); return }
+    if (!category) { showToast('Select a category', true); return }
+    if (!description.trim()) { showToast('Enter a description', true); return }
 
     setSaving(true)
-    await updateIssue(issueID, {
-      payload: {
-        projectId: activeApiProjectId,
-        user_id: userId,
-        space,
-        category,
-        defectType,
-        description: description.trim(),
-        severity,
-        status,
-        priority,
-        photos,
-        resolutionStatus: resolutionStatus || null,
-        resolutionNote: resolutionNote || null,
-        inspectionRemark: inspectionRemark || null,
-      },
+    const formData = new FormData()
+    const appendField = (key: string, value: any) => {
+      if (value !== null && value !== undefined && value !== '') {
+        formData.append(key, value)
+      }
+    }
+    appendField('projectId', activeApiProjectId)
+    appendField('user_id', userId)
+    appendField('space', space)
+    appendField('category', category)
+    appendField('defectType', defectType)
+    appendField('description', description.trim())
+    appendField('severity', severity)
+    appendField('status', status)
+    appendField('priority', priority)
+    appendField('resolutionStatus', resolutionStatus || null)
+    appendField('resolutionNote', resolutionNote || null)
+    appendField('inspectionRemark', inspectionRemark || null)
+    const existingPhotos = photos.filter(p => p.public_id).map(p => ({ url: p.uri, public_id: p.public_id })) || []
+    if (existingPhotos.length) formData.append('existingPhotos', JSON.stringify(existingPhotos))
+    photos.forEach(photo => {
+      if (!photo.public_id) {
+        formData.append('photos', {
+          uri: photo.uri,
+          type: 'image/jpeg',
+          name: photo.uri.split('/').pop() || 'photo.jpg',
+        } as any)
+      }
     })
-    setSaving(false)
-    Alert.alert('Updated', 'Issue saved successfully.', [
-      { text: 'OK', onPress: () => navigation.goBack() },
-    ])
+    try {
+      const res: any = await updateIssue(issueID, formData)
+      const ok = res?.data?.success ?? res?.success
+      const msg = res?.data?.message || res?.message || (ok ? 'Issue saved successfully' : 'Failed to save issue')
+      showToast(msg, !ok)
+      if (ok) {
+        setTimeout(() => navigation.goBack(), 900)
+      }
+    } catch (e: any) {
+      showToast(e?.response?.data?.message || e?.response?.data?.error || e?.message || 'Failed to save issue', true)
+    } finally {
+      setSaving(false)
+    }
   }
 
-  if (loading) {
+  if (issueLoading && !fetchRes) {
     return (
-      <View style={[styles.container, styles.centered]}>
-        <ActivityIndicator size="large" color={COLORS.red} />
-        <Text style={{ marginTop: 12, fontSize: 13, color: COLORS.ink3 }}>Loading issue…</Text>
-      </View>
+      <SafeAreaView style={styles.container}>
+        <ScrollView style={{ flex: 1 }} contentContainerStyle={styles.content}>
+          <View style={styles.headerCard}>
+            <Skeleton width={120} height={18} />
+            <Skeleton width={200} height={11} style={{ marginTop: 6 }} />
+          </View>
+          <SkeletonList count={4} lines={2} />
+        </ScrollView>
+      </SafeAreaView>
     )
   }
 
   return (
     <SafeAreaView style={styles.container}>
+      {toast && (
+        <View style={[styles.toastBar, toast.err && styles.toastBarErr]}>
+          <Icon name={toast.err ? 'error' : 'check-circle'} size={16} color="#fff" />
+          <Text style={styles.toastText}>{toast.msg}</Text>
+        </View>
+      )}
       <ScrollView style={{ flex: 1 }} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         {/* Header */}
         <View style={styles.headerCard}>
@@ -275,7 +317,7 @@ export default function EditLogIssue({ navigation, route }: any) {
         <View style={styles.card}>
           <Text style={styles.sectionTitle}>Location</Text>
           {spacesLoading ? (
-            <Text style={{ fontSize: 12, color: COLORS.ink4 }}>Loading spaces…</Text>
+            <SkeletonChips count={6} />
           ) : (
             <ChipSelector items={allSpaces} selected={space} onSelect={handleSpaceSelect} />
           )}
@@ -292,7 +334,7 @@ export default function EditLogIssue({ navigation, route }: any) {
           <Text style={styles.sectionTitle}>Category & Defect</Text>
           <Text style={styles.label}>Category</Text>
           {catDefLoading ? (
-            <Text style={{ fontSize: 12, color: COLORS.ink4 }}>Loading categories…</Text>
+            <SkeletonChips count={6} />
           ) : (
             <ChipSelector items={allCategories} selected={category} onSelect={handleCategorySelect} />
           )}
@@ -420,9 +462,9 @@ export default function EditLogIssue({ navigation, route }: any) {
         <View style={styles.card}>
           <Text style={styles.sectionTitle}>Photos ({photos.length})</Text>
           <View style={styles.photoGrid}>
-            {photos.map((uri, i) => (
+            {photos.map((photo, i) => (
               <View key={i} style={styles.photoThumbWrap}>
-                <Image source={{ uri }} style={styles.photoThumb} />
+                <Image source={{ uri: photo.uri }} style={styles.photoThumb} />
                 <TouchableOpacity style={styles.photoRemove} onPress={() => removePhoto(i)}>
                   <Icon name="close" size={14} color="#fff" />
                 </TouchableOpacity>
@@ -581,6 +623,9 @@ const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: COLORS.bg },
   centered: { justifyContent: 'center', alignItems: 'center' },
   content: { padding: 12, paddingBottom: 30 },
+  toastBar: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#1e8449', paddingHorizontal: 16, paddingVertical: 10, marginHorizontal: 12, marginTop: 8, borderRadius: 8 },
+  toastBarErr: { backgroundColor: '#DC2626' },
+  toastText: { color: '#fff', fontSize: 13, fontWeight: '600', flex: 1 },
 
   headerCard: { backgroundColor: COLORS.surface, borderRadius: 12, borderWidth: 1, borderColor: COLORS.border, padding: 16, marginBottom: 12 },
   headerTitle: { fontSize: 17, fontWeight: '700', color: COLORS.ink },

@@ -5,6 +5,7 @@ import { useInspectionStore } from '../../store/useInspectionStore'
 import { useUserDetails } from '../../store/useUserDetails'
 import { COLORS } from '../../constants/data'
 import { useUserApis } from '../../apis'
+import { Skeleton } from '../../components/common/Skeleton'
 // @ts-ignore
 import Icon from 'react-native-vector-icons/MaterialIcons'
 
@@ -101,7 +102,7 @@ export default function CarpetArea() {
       <ScrollView style={{ flex: 1 }} contentContainerStyle={styles.content}>
         <View style={styles.headerRow}>
           <Text style={styles.title}>Carpet Area Measurements</Text>
-          {apiLoading && <ActivityIndicator size="small" color={COLORS.red} />}
+          {apiLoading && Object.keys(measurements).length === 0 && <ActivityIndicator size="small" color={COLORS.red} />}
         </View>
 
         <View style={[styles.row, styles.headerBg]}>
@@ -111,24 +112,35 @@ export default function CarpetArea() {
           <Text style={[styles.cell, styles.headCell, { flex: 1.2 }]}>Area (sq ft)</Text>
         </View>
 
-        {spaces.map((sp, idx) => {
-          const row = measurements[sp] || { l: '', b: '' }
-          const l = parseFloat(row.l) || 0
-          const b = parseFloat(row.b) || 0
-          const area = l && b ? (l * b).toFixed(2) : '—'
-          return (
-            <View key={sp} style={[styles.row, idx % 2 === 1 && styles.altRow]}>
-              <Text style={[styles.cell, styles.spaceCell, { flex: 2 }]}>{sp}</Text>
-              <View style={[styles.cell, { flex: 1 }]}>
-                <TextInput style={styles.input} placeholder="0.0" placeholderTextColor={COLORS.ink4} keyboardType="decimal-pad" value={row.l} onChangeText={(v) => setField(sp, 'l', v)} />
-              </View>
-              <View style={[styles.cell, { flex: 1 }]}>
-                <TextInput style={styles.input} placeholder="0.0" placeholderTextColor={COLORS.ink4} keyboardType="decimal-pad" value={row.b} onChangeText={(v) => setField(sp, 'b', v)} />
-              </View>
-              <Text style={[styles.cell, styles.areaCell, { flex: 1.2 }]}>{area}</Text>
+        {apiLoading && Object.keys(measurements).length === 0 ? (
+          Array.from({ length: 6 }).map((_, i) => (
+            <View key={i} style={[styles.row, i % 2 === 1 && styles.altRow]}>
+              <View style={[styles.cell, { flex: 2 }]}><Skeleton width="70%" height={14} /></View>
+              <View style={[styles.cell, { flex: 1 }]}><Skeleton width="100%" height={22} /></View>
+              <View style={[styles.cell, { flex: 1 }]}><Skeleton width="100%" height={22} /></View>
+              <View style={[styles.cell, { flex: 1.2 }]}><Skeleton width="60%" height={12} /></View>
             </View>
-          )
-        })}
+          ))
+        ) : (
+          spaces.map((sp, idx) => {
+            const row = measurements[sp] || { l: '', b: '' }
+            const l = parseFloat(row.l) || 0
+            const b = parseFloat(row.b) || 0
+            const area = l && b ? (l * b).toFixed(2) : '—'
+            return (
+              <View key={sp} style={[styles.row, idx % 2 === 1 && styles.altRow]}>
+                <Text style={[styles.cell, styles.spaceCell, { flex: 2 }]}>{sp}</Text>
+                <View style={[styles.cell, { flex: 1 }]}>
+                  <TextInput style={styles.input} placeholder="0.0" placeholderTextColor={COLORS.ink4} keyboardType="decimal-pad" value={row.l} onChangeText={(v) => setField(sp, 'l', v)} />
+                </View>
+                <View style={[styles.cell, { flex: 1 }]}>
+                  <TextInput style={styles.input} placeholder="0.0" placeholderTextColor={COLORS.ink4} keyboardType="decimal-pad" value={row.b} onChangeText={(v) => setField(sp, 'b', v)} />
+                </View>
+                <Text style={[styles.cell, styles.areaCell, { flex: 1.2 }]}>{area}</Text>
+              </View>
+            )
+          })
+        )}
 
         <View style={[styles.row, styles.totalRow]}>
           <Text style={[styles.cell, styles.totalLabel, { flex: 2 }]}>TOTAL CARPET AREA</Text>

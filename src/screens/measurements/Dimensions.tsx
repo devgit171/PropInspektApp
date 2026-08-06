@@ -5,6 +5,7 @@ import { useInspectionStore } from '../../store/useInspectionStore'
 import { useUserDetails } from '../../store/useUserDetails'
 import { COLORS } from '../../constants/data'
 import { useUserApis } from '../../apis'
+import { Skeleton } from '../../components/common/Skeleton'
 // @ts-ignore
 import Icon from 'react-native-vector-icons/MaterialIcons'
 
@@ -102,7 +103,7 @@ export default function Dimensions() {
       <ScrollView style={{ flex: 1 }} contentContainerStyle={styles.content}>
         <View style={styles.headerRow}>
           <Text style={styles.title}>Dimension Check</Text>
-          {apiLoading && <ActivityIndicator size="small" color={COLORS.red} />}
+          {apiLoading && Object.keys(measurements).length === 0 && <ActivityIndicator size="small" color={COLORS.red} />}
         </View>
 
         <View style={[styles.row, styles.headerBg]}>
@@ -112,19 +113,32 @@ export default function Dimensions() {
           ))}
         </View>
 
-        {spaces.map((sp, idx) => {
-          const row = measurements[sp] || {}
-          return (
-            <View key={sp} style={[styles.row, idx % 2 === 1 && styles.altRow]}>
-              <Text style={[styles.cell, styles.spaceCell, { flex: 1.5 }]} numberOfLines={1}>{sp}</Text>
+        {apiLoading && Object.keys(measurements).length === 0 ? (
+          Array.from({ length: 6 }).map((_, i) => (
+            <View key={i} style={[styles.row, i % 2 === 1 && styles.altRow]}>
+              <View style={[styles.cell, { flex: 1.5 }]}><Skeleton width="80%" height={14} /></View>
               {FIELDS.map(f => (
                 <View key={f.key} style={[styles.cell, { flex: 1 }]}>
-                  <TextInput style={styles.input} placeholder="—" placeholderTextColor={COLORS.ink4} value={row[f.key] || ''} onChangeText={(v) => setField(sp, f.key, v)} />
+                  <Skeleton width="100%" height={22} />
                 </View>
               ))}
             </View>
-          )
-        })}
+          ))
+        ) : (
+          spaces.map((sp, idx) => {
+            const row = measurements[sp] || {}
+            return (
+              <View key={sp} style={[styles.row, idx % 2 === 1 && styles.altRow]}>
+                <Text style={[styles.cell, styles.spaceCell, { flex: 1.5 }]} numberOfLines={1}>{sp}</Text>
+                {FIELDS.map(f => (
+                  <View key={f.key} style={[styles.cell, { flex: 1 }]}>
+                    <TextInput style={styles.input} placeholder="—" placeholderTextColor={COLORS.ink4} value={row[f.key] || ''} onChangeText={(v) => setField(sp, f.key, v)} />
+                  </View>
+                ))}
+              </View>
+            )
+          })
+        )}
       </ScrollView>
 
       <TouchableOpacity style={[styles.saveBtn, saving && styles.saveBtnDisabled]} onPress={handleSave} disabled={saving || apiLoading} activeOpacity={0.8}>

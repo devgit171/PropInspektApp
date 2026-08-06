@@ -5,6 +5,7 @@ import { useNavigation, useRoute } from '@react-navigation/native'
 import { useInspectionStore } from '../../store/useInspectionStore'
 import { COLORS } from '../../constants/data'
 import { useUserApis } from '../../apis'
+import { Skeleton, SkeletonList } from '../../components/common/Skeleton'
 // @ts-ignore
 import Icon from 'react-native-vector-icons/MaterialIcons'
 
@@ -114,10 +115,17 @@ export default function WalkthroughSpace() {
 
   if (spacesLoading || catLoading) {
     return (
-      <View style={[styles.container, { justifyContent: 'center', alignItems: 'center' }]}>
-        <ActivityIndicator size="large" color={COLORS.red} />
-        <Text style={{ marginTop: 12, fontSize: 13, color: COLORS.ink3 }}>Loading inspection checklist…</Text>
-      </View>
+      <SafeAreaView style={styles.container}>
+        <View style={styles.header}>
+          <View style={styles.headerTop}>
+            <Skeleton width={160} height={20} />
+          </View>
+          <Skeleton width={120} height={12} style={{ marginTop: 8 }} />
+        </View>
+        <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 16, paddingBottom: 100 }}>
+          <SkeletonList count={6} lines={2} />
+        </ScrollView>
+      </SafeAreaView>
     )
   }
 

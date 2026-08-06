@@ -1,14 +1,14 @@
-import React, { useEffect, useMemo } from 'react'
+import React, { useEffect, useMemo, useCallback } from 'react'
 import { View, Text, ScrollView, StyleSheet, TouchableOpacity, ActivityIndicator, Platform } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
-import { useNavigation } from '@react-navigation/native'
+import { useNavigation, useFocusEffect } from '@react-navigation/native'
 import { useInspectionStore } from '../../store/useInspectionStore'
 import { useUserDetails } from '../../store/useUserDetails'
 import { COLORS } from '../../constants/data'
 import KPICard from '../../components/shared/KPICard'
+import { Skeleton, SkeletonList, SkeletonKPI } from '../../components/common/Skeleton'
 // @ts-ignore
 import Icon from 'react-native-vector-icons/MaterialIcons'
-import notifee from '@notifee/react-native'
 import { useUserApis } from '../../apis'
 
 interface ApiProject {
@@ -46,14 +46,17 @@ export default function Dashboard() {
   const setActiveApiProjectId = useInspectionStore(s => s.setActiveApiProjectId)
   const activeApiProjectId = useInspectionStore(s => s.activeApiProjectId)
 
-  useEffect(() => {
-    getProjectsByInspectorId(userId)
-  }, [])
+  useFocusEffect(
+    useCallback(() => {
+      if (userId) getProjectsByInspectorId(userId)
+    }, [getProjectsByInspectorId, userId])
+  )
 
   useEffect(() => {
-    const id = activeApiProjectId || (projects.length > 0 ? projects[0]._id : null)
-    if (id) inspectorDashAnalytics(id)
-  }, [activeApiProjectId, projects])
+    if (activeApiProjectId) {
+      inspectorDashAnalytics(activeApiProjectId)
+    }
+  }, [activeApiProjectId, projects, inspectorDashAnalytics])
 
   const projects: ApiProject[] = useMemo(() => {
     if (getProjectsByInspectorIdRes?.success && Array.isArray(getProjectsByInspectorIdRes.data)) {
@@ -74,10 +77,17 @@ export default function Dashboard() {
 
   if (loading) {
     return (
-      <View style={[styles.container, styles.centered]}>
-        <ActivityIndicator size="large" color={COLORS.red} />
-        <Text style={styles.loadingText}>Loading projects…</Text>
-      </View>
+      <SafeAreaView style={styles.container}>
+        <ScrollView contentContainerStyle={styles.content}>
+          <View style={styles.headerRow}>
+            <View>
+              <Skeleton width={140} height={20} />
+              <Skeleton width={220} height={12} style={{ marginTop: 6 }} />
+            </View>
+          </View>
+          <SkeletonList count={4} badge lines={2} containerStyle={{ marginTop: 16 }} />
+        </ScrollView>
+      </SafeAreaView>
     )
   }
 
@@ -108,7 +118,7 @@ export default function Dashboard() {
         <View style={styles.insightsSection}>
           <Text style={styles.sectionLabel}>Project Insights</Text>
           {dashBoardLoading ? (
-            <ActivityIndicator size="small" color={COLORS.red} style={{ paddingVertical: 20 }} />
+            <SkeletonKPI count={3} style={{ marginTop: 10 }} />
           ) : (
             <>
               <View style={styles.kpiRow}>
@@ -138,6 +148,7 @@ export default function Dashboard() {
           <Text style={styles.sectionLabel}>All Projects ({projects.length})</Text>
           {projects.map((p, idx) => {
             const isActive = !p.reinspectionDate
+            const isSelected = activeApiProjectId === p._id
             const tag = isActive
               ? { bg: '#DBEAFE', fg: '#1D4ED8', label: 'Active' }
               : { bg: '#D1FAE5', fg: '#047857', label: 'Closed' }
@@ -148,14 +159,11 @@ export default function Dashboard() {
             return (
               <TouchableOpacity
                 key={p._id}
-                style={styles.card}
+                style={[styles.card, isSelected && styles.cardSelected]}
                 activeOpacity={0.1}
                 onPress={() => {
                   setActiveApiProjectId(p._id)
-                  navigation.navigate('Issues', {
-                    screen: 'IssueTracker',
-                    params: { initialFilter: 'Open' },
-                  })
+                  navigation.navigate('Walkthrough')
                 }}
               >
                 {/* Row 1 */}
@@ -222,27 +230,6 @@ export default function Dashboard() {
         </>
       )}
 
-      {/* Test Notification Button */}
-      <TouchableOpacity
-        style={styles.testNotifBtn}
-        onPress={async () => {
-          if (Platform.OS === 'android') {
-            await notifee.createChannel({
-              id: 'default',
-              name: 'Default Channel',
-              importance: 4,
-            })
-          }
-          await notifee.displayNotification({
-            title: '🔔 Test Notification',
-            body: 'This is a test notification from PropInspekt!',
-            android: { channelId: 'default', pressAction: { id: 'default' }, smallIcon: 'ic_launcher' },
-          })
-        }}
-      >
-        <Icon name="notifications-active" size={18} color="#fff" />
-        <Text style={styles.testNotifText}>Test Notification</Text>
-      </TouchableOpacity>
     </ScrollView>
     </SafeAreaView>
   )
@@ -269,6 +256,9 @@ const styles = StyleSheet.create({
   sectionLabel: { fontSize: 13, fontWeight: '700', color: COLORS.ink, marginBottom: 10 },
 
   card: { backgroundColor: COLORS.surface, borderRadius: 12, borderWidth: 1, borderColor: COLORS.border, padding: 14, marginBottom: 12 },
+  cardSelected: { borderWidth: 2, borderColor: COLORS.red, backgroundColor: COLORS.redXL },
+  selectedBadge: { position: 'absolute', top: 12, right: 12, flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: COLORS.red, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 20, zIndex: 1 },
+  selectedBadgeText: { fontSize: 10, fontWeight: '700', color: '#fff' },
   cardRow1: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 },
   numBadge: { backgroundColor: COLORS.bg, paddingHorizontal: 10, paddingVertical: 3, borderRadius: 6 },
   numText: { fontSize: 11, fontWeight: '700', color: COLORS.ink4 },

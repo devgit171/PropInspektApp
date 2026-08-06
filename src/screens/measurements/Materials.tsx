@@ -6,6 +6,7 @@ import { useUserDetails } from '../../store/useUserDetails'
 import { COLORS, FLOOR_TYPES, WALL_TYPES, DOOR_TYPES, WIN_TYPES, RAILING_TYPES, BRAND_OPTS, SANITARY_OPTS, FAUCET_OPTS } from '../../constants/data'
 import SelectDropdown from '../../components/shared/SelectDropdown'
 import { useUserApis } from '../../apis'
+import { SkeletonList } from '../../components/common/Skeleton'
 // @ts-ignore
 import Icon from 'react-native-vector-icons/MaterialIcons'
 
@@ -106,25 +107,29 @@ export default function Materials() {
       <ScrollView style={{ flex: 1 }} contentContainerStyle={styles.content}>
         <View style={styles.headerRow}>
           <Text style={styles.title}>Material Check</Text>
-          {apiLoading && <ActivityIndicator size="small" color={COLORS.red} />}
+          {apiLoading && Object.keys(measurements).length === 0 && <ActivityIndicator size="small" color={COLORS.red} />}
         </View>
 
-        {spaces.map((sp, idx) => {
-          const row = measurements[sp] || {}
-          return (
-            <View key={sp} style={[styles.spaceCard, idx % 2 === 1 && styles.altCard]}>
-              <Text style={styles.spaceName}>{sp}</Text>
-              <View style={styles.fieldsGrid}>
-                {FIELDS.map(f => (
-                  <View key={f.key} style={styles.field}>
-                    <Text style={styles.fieldLabel}>{f.label}</Text>
-                    <SelectDropdown options={f.options} value={row[f.key] || ''} onValueChange={(v) => setField(sp, f.key, v)} placeholder="—" />
-                  </View>
-                ))}
+        {apiLoading && Object.keys(measurements).length === 0 ? (
+          <SkeletonList count={4} lines={3} />
+        ) : (
+          spaces.map((sp, idx) => {
+            const row = measurements[sp] || {}
+            return (
+              <View key={sp} style={[styles.spaceCard, idx % 2 === 1 && styles.altCard]}>
+                <Text style={styles.spaceName}>{sp}</Text>
+                <View style={styles.fieldsGrid}>
+                  {FIELDS.map(f => (
+                    <View key={f.key} style={styles.field}>
+                      <Text style={styles.fieldLabel}>{f.label}</Text>
+                      <SelectDropdown options={f.options} value={row[f.key] || ''} onValueChange={(v) => setField(sp, f.key, v)} placeholder="—" />
+                    </View>
+                  ))}
+                </View>
               </View>
-            </View>
-          )
-        })}
+            )
+          })
+        )}
       </ScrollView>
 
       <TouchableOpacity style={[styles.saveBtn, saving && styles.saveBtnDisabled]} onPress={handleSave} disabled={saving || apiLoading} activeOpacity={0.8}>

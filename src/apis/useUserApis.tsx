@@ -50,20 +50,12 @@ export const useUserApis = () => {
   }, [fetchData]);
 
   // ─── Issues ──────────────────────────────────────────────
-  const createIssue = useCallback(async ({ payload }: any) => {
-    fetchData({ url: 'api/issues/', method: 'post', payload });
-  }, [fetchData]);
-
   const getIssuesByProjectId = useCallback(async (projectId: string) => {
     fetchData({ url: `api/issues/project/${projectId}/`, method: 'get' });
   }, [fetchData]);
 
   const getOpenIssuesByProjectId = useCallback(async (projectId: string) => {
     fetchData({ url: `api/issues/project/${projectId}`, method: 'get' });
-  }, [fetchData]);
-
-  const updateIssue = useCallback(async (issueId: string, { payload }: any) => {
-    fetchData({ url: `api/issues/${issueId}`, method: 'post', payload });
   }, [fetchData]);
 
   const getIssueById = useCallback(async (issueId: string) => {
@@ -102,29 +94,12 @@ export const useUserApis = () => {
     fetchData({ url: 'api/testing', method: 'post', payload });
   }, [fetchData]);
 
-  const addWaterTds = useCallback(async ({ payload }: any) => {
-    fetchData({ url: 'api/testing', method: 'post', payload });
-  }, [fetchData]);
-
   const addElectrical = useCallback(async ({ payload }: any) => {
     fetchData({ url: 'api/testing', method: 'post', payload });
   }, [fetchData]);
 
   const getTestingByProjectId = useCallback(async (projectId: string) => {
     fetchData({ url: `api/testing/project/${projectId}`, method: 'get' });
-  }, [fetchData]);
-
-  // ─── Water TDS ───────────────────────────────────────────
-  const createWater = useCallback(async ({ payload }: any) => {
-    fetchData({ url: 'api/water', method: 'post', payload });
-  }, [fetchData]);
-
-  const updateWater = useCallback(async (id: string, { payload }: any) => {
-    fetchData({ url: `api/water/${id}`, method: 'post', payload });
-  }, [fetchData]);
-
-  const getWaterByProjectId = useCallback(async (projectId: string) => {
-    fetchData({ url: `api/water/project/${projectId}`, method: 'get' });
   }, [fetchData]);
 
   // ─── Custom Spaces ───────────────────────────────────────
@@ -152,6 +127,10 @@ export const useUserApis = () => {
     fetchData({ url: `api/report/project/${projectId}`, method: 'get' });
   }, [fetchData]);
 
+
+
+
+
   return {
     loading,
     apiError,
@@ -174,10 +153,8 @@ export const useUserApis = () => {
     updateInspector,
 
     // Issues
-    createIssue,
     getIssuesByProjectId,
     getOpenIssuesByProjectId,
-    updateIssue,
     getIssueById,
 
     // Carpet Area
@@ -194,14 +171,9 @@ export const useUserApis = () => {
 
     // Testing (Slope / Water TDS / Electrical)
     addSlope,
-    addWaterTds,
+    
     addElectrical,
     getTestingByProjectId,
-
-    // Water TDS
-    createWater,
-    updateWater,
-    getWaterByProjectId,
 
     // Custom Spaces
     getCustomSpaces,
@@ -212,6 +184,7 @@ export const useUserApis = () => {
     createCategoryDefect,
 
     inspectorDashAnalytics,
-    selectedProjectReportDownload
+    selectedProjectReportDownload,
+    
   };
 };

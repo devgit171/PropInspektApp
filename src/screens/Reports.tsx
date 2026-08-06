@@ -1,11 +1,13 @@
 import React, { useEffect, useState, useCallback } from 'react';
-import { View, Text, ActivityIndicator, TouchableOpacity, Linking, Alert, ScrollView, StyleSheet } from 'react-native';
+import { View, Text, ActivityIndicator, TouchableOpacity, Alert, ScrollView, StyleSheet, Platform } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Icon from 'react-native-vector-icons/MaterialIcons';
 import axios from 'axios';
+import ReactNativeBlobUtil from 'react-native-blob-util';
 import { useInspectionStore } from '../store/useInspectionStore';
 import { useUserDetails } from '../store/useUserDetails';
 import { COLORS } from '../constants/data';
+import { Skeleton } from '../components/common/Skeleton';
 
 const Reports = () => {
   const activeApiProjectId = useInspectionStore(s => s.activeApiProjectId);
@@ -14,6 +16,7 @@ const Reports = () => {
   const [reportData, setReportData] = useState<any>(null);
   const [loading, setLoading] = useState(false);
   const [fetching, setFetching] = useState(false);
+  const [downloading, setDownloading] = useState(false);
   const [apiError, setApiError] = useState<any>(null);
 
   const fetchReport = useCallback(async () => {
@@ -45,12 +48,44 @@ const Reports = () => {
     fetchReport();
   }, [fetchReport]);
 
-  const handleDownload = () => {
+  const handleDownload = async () => {
     const url = reportData?.data?.reportUrl;
     if (!url) return;
-    Linking.openURL(url).catch(() =>
-      Alert.alert('Error', 'Could not open the report URL'),
-    );
+
+    setDownloading(true);
+    const fileName =
+      url.substring(url.lastIndexOf('/') + 1) || 'Inspection_Report.pdf';
+
+    try {
+      if (Platform.OS === 'android') {
+        await ReactNativeBlobUtil.config({
+          addAndroidDownloads: {
+            useDownloadManager: true,
+            notification: true,
+            mediaScannable: true,
+            title: fileName,
+            description: 'Inspection report PDF',
+            mime: 'application/pdf',
+          },
+        }).fetch('GET', url);
+        Alert.alert(
+          'Download started',
+          'Your report is being downloaded to the Downloads folder.',
+        );
+      } else {
+        const dirs = ReactNativeBlobUtil.fs.dirs;
+        const destPath = `${dirs.DocumentDir}/${fileName}`;
+        await ReactNativeBlobUtil.config({ path: destPath }).fetch('GET', url);
+        ReactNativeBlobUtil.ios.previewDocument(destPath);
+      }
+    } catch (error: any) {
+      Alert.alert(
+        'Error',
+        error?.message || 'Could not download the report',
+      );
+    } finally {
+      setDownloading(false);
+    }
   };
 
   if (!activeApiProjectId) {
@@ -70,10 +105,23 @@ const Reports = () => {
   if (loading && !reportData) {
     return (
       <SafeAreaView style={styles.container}>
-        <View style={styles.centered}>
-          <ActivityIndicator size="large" color={COLORS.red} />
-          <Text style={styles.loadingText}>Generating report…</Text>
-        </View>
+        <ScrollView contentContainerStyle={styles.content}>
+          <View style={styles.header}>
+            <Skeleton width={170} height={18} />
+            <View style={styles.refreshBtn}><Skeleton width={20} height={20} /></View>
+          </View>
+          <View style={styles.card}>
+            <View style={styles.reportInfo}>
+              <View style={styles.infoRow}><Skeleton width={16} height={16} /><Skeleton width={56} height={12} /><Skeleton width="55%" height={14} /></View>
+              <View style={styles.infoRow}><Skeleton width={16} height={16} /><Skeleton width={56} height={12} /><Skeleton width="35%" height={14} /></View>
+              <View style={styles.infoRow}><Skeleton width={16} height={16} /><Skeleton width={56} height={12} /><Skeleton width="45%" height={14} /></View>
+            </View>
+            <View style={[styles.downloadBtn, styles.downloadBtnDisabled]}><Skeleton width={18} height={18} /><Skeleton width={170} height={14} /></View>
+          </View>
+          <View style={{ marginTop: 14 }}><Skeleton width="90%" height={14} /></View>
+          <View style={{ marginTop: 10 }}><Skeleton width="70%" height={14} /></View>
+          <View style={{ marginTop: 10 }}><Skeleton width="80%" height={14} /></View>
+        </ScrollView>
       </SafeAreaView>
     );
   }
@@ -152,11 +200,18 @@ const Reports = () => {
           </View>
 
           <TouchableOpacity
-            style={styles.downloadBtn}
+            style={[styles.downloadBtn, downloading && styles.downloadBtnDisabled]}
             onPress={handleDownload}
+            disabled={downloading}
             activeOpacity={0.8}>
-            <Icon name="picture-as-pdf" size={20} color="#fff" />
-            <Text style={styles.downloadText}>Download Report (PDF)</Text>
+            {downloading ? (
+              <ActivityIndicator size="small" color="#fff" />
+            ) : (
+              <Icon name="picture-as-pdf" size={20} color="#fff" />
+            )}
+            <Text style={styles.downloadText}>
+              {downloading ? 'Downloading…' : 'Download Report (PDF)'}
+            </Text>
           </TouchableOpacity>
         </View>
       )}
@@ -165,8 +220,9 @@ const Reports = () => {
         <TouchableOpacity
           style={styles.previewLink}
           onPress={handleDownload}
+          disabled={downloading}
           activeOpacity={0.7}>
-          <Icon name="open-in-browser" size={14} color={COLORS.blue} />
+          <Icon name="download" size={14} color={COLORS.blue} />
           <Text style={styles.previewText}>
             {reportData.data.reportUrl}
           </Text>
@@ -317,6 +373,9 @@ const styles = StyleSheet.create({
     color: '#fff',
     fontSize: 15,
     fontWeight: '600',
+  },
+  downloadBtnDisabled: {
+    opacity: 0.7,
   },
   previewLink: {
     flexDirection: 'row',

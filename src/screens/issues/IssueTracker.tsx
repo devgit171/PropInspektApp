@@ -1,13 +1,16 @@
 import React, { useEffect, useState, useCallback } from 'react'
-import { View, Text, TouchableOpacity, ScrollView, Alert, StyleSheet } from 'react-native'
+import { View, Text, TouchableOpacity, ScrollView, Alert, StyleSheet, ToastAndroid } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
+import { useFocusEffect } from '@react-navigation/native'
 import { useInspectionStore } from '../../store/useInspectionStore'
 import { COLORS, SEVERITY_COLORS, STATUS_COLORS } from '../../constants/data'
 import KPICard from '../../components/shared/KPICard'
 import EmptyState from '../../components/shared/EmptyState'
-import { useUserApis } from '../../apis'
+import { SkeletonList, SkeletonKPI } from '../../components/common/Skeleton'
+import { useUserApis, useFormDataApis } from '../../apis'
 // @ts-ignore
 import Icon from 'react-native-vector-icons/MaterialIcons'
+import { useUserDetails } from '../../store/useUserDetails'
 
 interface ApiIssue {
   _id: string
@@ -45,11 +48,23 @@ function formatDate(dateStr: string) {
 }
 
 export default function IssueTracker({ navigation, route }: any) {
+    const userId = useUserDetails(s => s.userDetails?.id)
+  
   const activeApiProjectId = useInspectionStore(s => s.activeApiProjectId)
-  const { getIssuesByProjectId, updateIssue, data: apiRes, loading } = useUserApis()
+  const { getIssuesByProjectId, data: apiRes, loading } = useUserApis()
+  const { updateIssue } = useFormDataApis()
 
   const [filter, setFilter] = useState('')
   const [issues, setIssues] = useState<ApiIssue[]>([])
+
+  const navigateToLogTab = () => {
+    const tabNav = navigation.getParent?.()
+    if (tabNav) {
+      tabNav.navigate('LogIssue')
+    } else {
+      navigation.navigate('LogIssue')
+    }
+  }
 
   useEffect(() => {
     if (route?.params?.initialFilter) {
@@ -57,17 +72,26 @@ export default function IssueTracker({ navigation, route }: any) {
     }
   }, [route?.params?.initialFilter])
 
-  useEffect(() => {
-    if (activeApiProjectId) {
-      getIssuesByProjectId(activeApiProjectId)
-    }
-  }, [activeApiProjectId])
+  useFocusEffect(
+    useCallback(() => {
+      if (activeApiProjectId) {
+        getIssuesByProjectId(activeApiProjectId)
+      }
+    }, [activeApiProjectId, getIssuesByProjectId])
+  )
 
-  useEffect(() => {
-    if (apiRes?.success && Array.isArray(apiRes.data)) {
-      setIssues(apiRes.data)
-    }
-  }, [apiRes])
+useEffect(() => {
+  if (!apiRes) return;
+
+  if (apiRes.success === true && Array.isArray(apiRes.data)) {
+    setIssues(apiRes.data);
+  } else {
+    ToastAndroid.show(
+      apiRes.message || "Something went wrong",
+      ToastAndroid.LONG
+    );
+  }
+}, [apiRes]);
 
   const filtered = issues.filter(i => {
     if (i.isActive === false) return false
@@ -83,27 +107,48 @@ export default function IssueTracker({ navigation, route }: any) {
   const cosmetic = issues.filter(i => i.isActive !== false && i.severity === 'Cosmetic').length
 
   const handleDelete = useCallback((id: string) => {
+    
     Alert.alert('Remove Issue', 'Deactivate this issue?', [
       { text: 'Cancel', style: 'cancel' },
       {
         text: 'Remove',
         style: 'destructive',
-        onPress: () => updateIssue(id, { payload: { isActive: false } }),
+        onPress: async () => {
+          try {
+            const res: any = await updateIssue(id, { isActive: false, user_id: userId })
+            const ok = res?.success !== false
+            ToastAndroid.show(res?.message || (ok ? 'Issue removed successfully' : 'Failed to remove issue'), ToastAndroid.LONG)
+            if (ok && activeApiProjectId) getIssuesByProjectId(activeApiProjectId)
+          } catch (e: any) {
+            ToastAndroid.show(e?.response?.data?.message || e?.response?.data?.error || 'Failed to remove issue', ToastAndroid.LONG)
+          }
+        },
       },
     ])
-  }, [updateIssue])
+  }, [updateIssue, userId, activeApiProjectId, getIssuesByProjectId])
 
   const handleResolve = useCallback((issue: ApiIssue) => {
     Alert.alert('Resolve Issue', 'Mark this issue as resolved?', [
       { text: 'Cancel', style: 'cancel' },
       {
         text: 'Resolve',
-        onPress: () => updateIssue(issue._id, {
-          payload: { resolutionStatus: 'resolved', status: 'Closed' },
-        }),
+        onPress: async () => {
+          try {
+            const res: any = await updateIssue(issue._id, {
+              resolutionStatus: 'resolved',
+              status: 'Closed',
+              user_id: userId,
+            })
+            const ok = res?.success !== false
+            ToastAndroid.show(res?.message || (ok ? 'Issue resolved successfully' : 'Failed to resolve issue'), ToastAndroid.LONG)
+            if (ok && activeApiProjectId) getIssuesByProjectId(activeApiProjectId)
+          } catch (e: any) {
+            ToastAndroid.show(e?.response?.data?.message || e?.response?.data?.error || 'Failed to resolve issue', ToastAndroid.LONG)
+          }
+        },
       },
     ])
-  }, [updateIssue])
+  }, [updateIssue, userId, activeApiProjectId, getIssuesByProjectId])
 
   if (!activeApiProjectId) {
     return (
@@ -123,7 +168,7 @@ export default function IssueTracker({ navigation, route }: any) {
         <Text style={styles.title}>Issue Tracker</Text>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
           {loading && <Text style={styles.loadingHint}>Refreshing…</Text>}
-          <TouchableOpacity style={styles.addBtnSmall} onPress={() => navigation.navigate('LogIssue')}>
+          <TouchableOpacity style={styles.addBtnSmall} onPress={() => navigateToLogTab()}>
         <Icon name="add" size={20} color="#fff" />
         <Text style={styles.addBtnText}>Log New Issue</Text>
           </TouchableOpacity>
@@ -134,12 +179,16 @@ export default function IssueTracker({ navigation, route }: any) {
       </View>
 
       {/* KPI Cards */}
-      <View style={styles.kpiRow}>
-        <KPICard value={total} label="Total" color={COLORS.red} />
-        <KPICard value={major} label="Major" color={COLORS.redD} />
-        <KPICard value={minor} label="Minor" color={COLORS.blue} />
-        <KPICard value={cosmetic} label="Cosmetic" color={COLORS.green} />
-      </View>
+      {loading && issues.length === 0 ? (
+        <SkeletonKPI count={4} style={{ marginBottom: 12 }} />
+      ) : (
+        <View style={styles.kpiRow}>
+          <KPICard value={total} label="Total" color={COLORS.red} />
+          <KPICard value={major} label="Major" color={COLORS.redD} />
+          <KPICard value={minor} label="Minor" color={COLORS.blue} />
+          <KPICard value={cosmetic} label="Cosmetic" color={COLORS.green} />
+        </View>
+      )}
 
       {/* Filter Row */}
       <View style={styles.filterRow}>
@@ -157,7 +206,9 @@ export default function IssueTracker({ navigation, route }: any) {
       </View>
 
       {/* Issue List */}
-      {filtered.length === 0 ? (
+      {loading && issues.length === 0 ? (
+        <SkeletonList count={5} badge lines={3} containerStyle={{ marginTop: 12 }} />
+      ) : filtered.length === 0 ? (
         <EmptyState
           icon="check-circle"
           title="No issues"

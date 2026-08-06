@@ -5,18 +5,21 @@ import { useInspectionStore } from '../../store/useInspectionStore'
 import { useUserDetails } from '../../store/useUserDetails'
 import { COLORS, ELEC_PARAMS } from '../../constants/data'
 import { useFormDataApis } from '../../apis'
+import { Skeleton } from '../../components/common/Skeleton'
 // @ts-ignore
 import Icon from 'react-native-vector-icons/MaterialIcons'
 import { launchCamera, launchImageLibrary } from 'react-native-image-picker'
 
-type ElecData = { statusType: string; reading: string; note: string; photos: string[] }
+type PhotoObj = { url: string; public_id?: string; _id?: string }
+type ElecData = { _id?: string; statusType: string; reading: string; note: string; photos: PhotoObj[] }
 
 export default function Electrical() {
   const activeApiProjectId = useInspectionStore(s => s.activeApiProjectId)
   const userId = useUserDetails(s => s.userDetails?.id)
-  const { createElectrical, getElectricalByProjectId, data, loading: apiLoading } = useFormDataApis()
+  const { createElectrical, updateElectrical, getElectricalByProjectId, data, loading: apiLoading } = useFormDataApis()
 
   const [elecData, setElecData] = useState<Record<string, ElecData>>({})
+  const [expanded, setExpanded] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const [toast, setToast] = useState<string | null>(null)
   const [photoMenuVisible, setPhotoMenuVisible] = useState(false)
@@ -26,17 +29,14 @@ export default function Electrical() {
   useEffect(() => {
     if (activeApiProjectId) {
       fetchPhase.current = true
-      console.log("calling getElectricalByProjectId for project==>", activeApiProjectId)
       getElectricalByProjectId(activeApiProjectId)
     }
   }, [activeApiProjectId])
 
   useEffect(() => {
-    console.log("getElectrical response data===>", JSON.stringify(data, null, 2))
     if (fetchPhase.current && data) {
       fetchPhase.current = false
       const items = data?.data || []
-      console.log("parsed electrical items===>", items)
       const parsed: Record<string, ElecData> = {}
       items.forEach((item: any) => {
         const paramName = item.space || item.name || ''
@@ -45,20 +45,20 @@ export default function Electrical() {
         )
         const prop = match?.prop || paramName.toLowerCase().replace(/\s+/g, '')
         parsed[prop] = {
+          _id: item._id,
           statusType: item.statusType || '',
           reading: item.reading || '',
           note: item.note || '',
-          photos: item.photos?.map((p: any) => p.url) || [],
+          photos: item.photos?.map((p: any) => ({ url: p.url, public_id: p.public_id, _id: p._id })) || [],
         }
       })
-      console.log("parsed elecData===>", parsed)
       setElecData(parsed)
     }
   }, [data])
 
   const updateElec = (prop: string, partial: Partial<ElecData>) => {
     setElecData(prev => {
-      const existing = prev[prop] || { statusType: '', reading: '', note: '', photos: [] }
+      const existing = prev[prop] || { statusType: '', reading: '', note: '', photos: [] as PhotoObj[] }
       return { ...prev, [prop]: { ...existing, ...partial } }
     })
   }
@@ -81,8 +81,8 @@ export default function Electrical() {
     const launcher = source === 'camera' ? launchCamera : launchImageLibrary
     const result = await launcher(options)
     if (result.assets && result.assets.length > 0 && result.assets[0].uri) {
-      const uris = result.assets.map(a => a.uri).filter(Boolean) as string[]
-      updateElec(prop, { photos: [...(elecData[prop]?.photos || []), ...uris] })
+      const newPhotos: PhotoObj[] = result.assets.map(a => ({ url: a.uri! }))
+      updateElec(prop, { photos: [...(elecData[prop]?.photos || []), ...newPhotos] })
     }
   }
 
@@ -98,7 +98,7 @@ export default function Electrical() {
 
   const showToast = (msg: string) => { setToast(msg); setTimeout(() => setToast(null), 2500) }
 
-  const handleSave = async () => {
+  const handleSave = async () => {    
     if (!activeApiProjectId || !userId) return
     setSaving(true)
     try {
@@ -107,21 +107,35 @@ export default function Electrical() {
         const param = ELEC_PARAMS.find(p => p.prop === prop)
         const formData = new FormData()
         formData.append('projectId', activeApiProjectId)
+        formData.append('space', param?.name || prop)
         formData.append('user_id', userId)
         formData.append('statusType', v.statusType)
         formData.append('note', v.note || '')
         if (v.reading) formData.append('reading', v.reading)
-        v.photos?.forEach((uri) => {
-          formData.append('photos', {
-            uri,
-            type: 'image/jpeg',
-            name: uri.split('/').pop() || 'photo.jpg',
-          } as any)
+
+        const existingPhotos = v.photos?.filter(p => p.public_id).map(p => ({ url: p.url, public_id: p.public_id })) || []
+        if (existingPhotos.length) formData.append('existingPhotos', JSON.stringify(existingPhotos))
+
+        v.photos?.forEach((photo) => {
+          if (!photo.public_id) {
+            formData.append('photos', {
+              uri: photo.url,
+              type: 'image/jpeg',
+              name: photo.url.split('/').pop() || 'photo.jpg',
+            } as any)
+          }
         })
-        await createElectrical(formData)
+
+        const res = v._id
+          ? await updateElectrical(v._id, formData)
+          : await createElectrical(formData)
+        const createdId = res?.data?._id || res?._id
+        if (createdId) {
+          updateElec(prop, { _id: createdId })
+        }
+        showToast(res?.data?.message || res?.message || 'Saved successfully')
       }
       setSaving(false)
-      showToast('Saved successfully')
     } catch {
       setSaving(false)
       showToast('Failed to save')
@@ -149,16 +163,38 @@ export default function Electrical() {
       <ScrollView style={{ flex: 1 }} contentContainerStyle={styles.content}>
         <View style={styles.headerRow}>
           <Text style={styles.title}>Electrical System Test</Text>
-          {apiLoading && <ActivityIndicator size="small" color={COLORS.red} />}
+          {apiLoading && Object.keys(elecData).length === 0 && <ActivityIndicator size="small" color={COLORS.red} />}
         </View>
 
-        {ELEC_PARAMS.map((param) => {
-          const d = elecData[param.prop] || { statusType: '', reading: '', note: '', photos: [] }
+        {apiLoading && Object.keys(elecData).length === 0 ? (
+          Array.from({ length: 7 }).map((_, i) => (
+            <View key={i} style={styles.card}>
+              <View style={styles.cardHeader}>
+                <View style={styles.cardInfo}>
+                  <View style={styles.cardNameRow}>
+                    <Skeleton width={120} height={16} />
+                  </View>
+                  <View style={{ marginTop: 6 }}><Skeleton width="70%" height={12} /></View>
+                  <View style={styles.stdBadge}><Skeleton width={90} height={12} /></View>
+                </View>
+                <View style={styles.pfRow}>
+                  <View style={[styles.pfBtn, styles.passBtn]}><Skeleton width={60} height={16} /></View>
+                  <View style={[styles.pfBtn, styles.failBtn]}><Skeleton width={60} height={16} /></View>
+                </View>
+              </View>
+              <View style={{ paddingHorizontal: 12, paddingBottom: 10 }}><Skeleton width="45%" height={14} /></View>
+            </View>
+          ))
+        ) : (
+          ELEC_PARAMS.map((param) => {
+          const d = elecData[param.prop] || { statusType: '', reading: '', note: '', photos: [] as PhotoObj[] }
           const cardBorder = d.statusType === 'Positive' ? COLORS.green : d.statusType === 'Negative' ? COLORS.red : COLORS.border
+
+          const isExpanded = expanded === param.prop
 
           return (
             <View key={param.prop} style={[styles.card, { borderLeftColor: cardBorder, borderLeftWidth: 4 }]}>
-              <View style={styles.cardHeader}>
+              <TouchableOpacity style={styles.cardHeader} onPress={() => setExpanded(isExpanded ? null : param.prop)}>
                 <View style={styles.cardInfo}>
                   <View style={styles.cardNameRow}>
                     <Icon name={param.icon} size={18} color={COLORS.ink2} />
@@ -171,14 +207,14 @@ export default function Electrical() {
                 </View>
 
                 <View style={styles.pfRow}>
-                  <TouchableOpacity style={[styles.pfBtn, styles.passBtn, d.statusType === 'Positive' && styles.passBtnActive]} onPress={() => toggleResult(param.prop)}>
+                  <TouchableOpacity style={[styles.pfBtn, styles.passBtn, d.statusType === 'Positive' && styles.passBtnActive]} onPress={() => { toggleResult(param.prop); setExpanded(param.prop) }}>
                     <Text style={[styles.pfBtnText, d.statusType === 'Positive' && styles.pfBtnTextActive]}>✓ PASS</Text>
                   </TouchableOpacity>
-                  <TouchableOpacity style={[styles.pfBtn, styles.failBtn, d.statusType === 'Negative' && styles.failBtnActive]} onPress={() => toggleFail(param.prop)}>
+                  <TouchableOpacity style={[styles.pfBtn, styles.failBtn, d.statusType === 'Negative' && styles.failBtnActive]} onPress={() => { toggleFail(param.prop); setExpanded(param.prop) }}>
                     <Text style={[styles.pfBtnText, d.statusType === 'Negative' && styles.pfBtnTextActive]}>✕ FAIL</Text>
                   </TouchableOpacity>
                 </View>
-              </View>
+              </TouchableOpacity>
 
               {param.needsReading && (
                 <View style={styles.readingRow}>
@@ -187,7 +223,7 @@ export default function Electrical() {
                 </View>
               )}
 
-              {d.statusType && (
+              {isExpanded && (
                 <View style={styles.expandedSection}>
                   <View style={styles.field}>
                     <Text style={styles.label}>Notes</Text>
@@ -196,9 +232,9 @@ export default function Electrical() {
                   <View style={styles.field}>
                     <Text style={styles.label}>Photos ({d.photos.length})</Text>
                     <View style={styles.photoGrid}>
-                      {d.photos.map((uri, i) => (
+                      {d.photos.map((photo, i) => (
                         <View key={i} style={styles.photoThumbWrap}>
-                          <Image source={{ uri }} style={styles.photoThumb} />
+                          <Image source={{ uri: photo.url }} style={styles.photoThumb} />
                           <TouchableOpacity style={styles.photoRemove} onPress={() => removePhoto(param.prop, i)}>
                             <Icon name="close" size={14} color="#fff" />
                           </TouchableOpacity>
@@ -214,7 +250,8 @@ export default function Electrical() {
               )}
             </View>
           )
-        })}
+          })
+        )}
       </ScrollView>
 
       <TouchableOpacity style={[styles.saveBtn, saving && styles.saveBtnDisabled]} onPress={handleSave} disabled={saving || apiLoading} activeOpacity={0.8}>
@@ -290,4 +327,7 @@ const styles = StyleSheet.create({
   photoMenuItemText: { fontSize: 14, color: COLORS.ink, fontWeight: '500' },
   photoMenuCancel: { marginTop: 8, paddingVertical: 14, alignItems: 'center', backgroundColor: COLORS.bg, borderRadius: 10 },
   photoMenuCancelText: { fontSize: 14, color: COLORS.ink3, fontWeight: '600' },
+  saveBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: COLORS.red, marginHorizontal: 12, marginBottom: 16, marginTop: 4, paddingVertical: 14, borderRadius: 12 },
+  saveBtnDisabled: { opacity: 0.6 },
+  saveBtnText: { color: '#fff', fontSize: 14, fontWeight: '700' },
 })

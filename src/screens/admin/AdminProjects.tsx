@@ -8,6 +8,7 @@ import Icon from 'react-native-vector-icons/MaterialIcons';
 import { COLORS } from '../../constants/data';
 import { useAdminApis } from '../../apis';
 import { useUserDetails } from '../../store/useUserDetails';
+import { SkeletonGrid } from '../../components/common/Skeleton';
 import DateTimePicker, { DateTimePickerEvent } from '@react-native-community/datetimepicker';
 
 const TYPES = ['Pre-Handover', 'Post-Handover', 'Re-Inspection', 'Rental Readiness', 'Resale Check'];
@@ -186,10 +187,17 @@ export default function AdminProjects() {
 
   if (initialLoading) {
     return (
-      <View style={styles.centered}>
-        <ActivityIndicator size="large" color={COLORS.red} />
-        <Text style={styles.loadingText}>Loading projects…</Text>
-      </View>
+      <SafeAreaView style={styles.container}>
+        <View style={styles.header}>
+          <View>
+            <Text style={styles.title}>Projects</Text>
+            <Text style={styles.subtitle}>Manage inspection projects</Text>
+          </View>
+        </View>
+        <ScrollView contentContainerStyle={styles.content}>
+          <SkeletonGrid count={6} containerStyle={{ marginTop: 12 }} />
+        </ScrollView>
+      </SafeAreaView>
     );
   }
 
@@ -219,9 +227,11 @@ export default function AdminProjects() {
       </View>
 
       <ScrollView contentContainerStyle={styles.content}>
-        {projectsLoading && !modalVisible && (
+        {projectsLoading && !modalVisible && projects.length === 0 ? (
+          <SkeletonGrid count={6} containerStyle={{ marginTop: 12 }} />
+        ) : projectsLoading && !modalVisible ? (
           <ActivityIndicator size="small" color={COLORS.red} style={{ paddingVertical: 20 }} />
-        )}
+        ) : null}
 
         {!projectsLoading && projects.length === 0 ? (
           <View style={styles.emptySection}>

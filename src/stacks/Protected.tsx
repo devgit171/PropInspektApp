@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { TouchableOpacity, Alert } from 'react-native'
+import { TouchableOpacity, Alert, ToastAndroid, Platform } from 'react-native'
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs'
 import { createStackNavigator } from '@react-navigation/stack'
 import { useNavigation, CommonActions } from '@react-navigation/native'
@@ -7,6 +7,7 @@ import { useNavigation, CommonActions } from '@react-navigation/native'
 import Icon from 'react-native-vector-icons/MaterialIcons'
 import { COLORS } from '../constants/data'
 import { useUserDetails } from '../store/useUserDetails'
+import { useInspectionStore } from '../store/useInspectionStore'
 
 import Dashboard from '../screens/dashboard/Dashboard'
 import WalkthroughOverview from '../screens/walkthrough/WalkthroughOverview'
@@ -81,6 +82,24 @@ const TAB_STYLE = {
 }
 
 function InspectorTabs() {
+  const activeApiProjectId = useInspectionStore(s => s.activeApiProjectId)
+
+  const showProjectToast = () => {
+    const msg = 'Please select a project first from the Dashboard'
+    if (Platform.OS === 'android') {
+      ToastAndroid.show(msg, ToastAndroid.LONG)
+    } else {
+      Alert.alert('Select Project', msg)
+    }
+  }
+
+  const requireProject = (e: any) => {
+    if (!activeApiProjectId) {
+      e.preventDefault()
+      showProjectToast()
+    }
+  }
+
   return (
     <Tab.Navigator screenOptions={TAB_STYLE}>
       <Tab.Screen
@@ -93,6 +112,7 @@ function InspectorTabs() {
       <Tab.Screen
         name="Walkthrough"
         component={WalkthroughNavigator}
+        listeners={{ tabPress: requireProject }}
         options={{
           tabBarIcon: ({ color, size }) => <Icon name="checklist" size={size} color={color} />,
         }}
@@ -100,6 +120,16 @@ function InspectorTabs() {
       <Tab.Screen
         name="Issues"
         component={IssuesNavigator}
+        listeners={({ navigation }: any) => ({
+          tabPress: (e: any) => {
+            if (!activeApiProjectId) {
+              e.preventDefault()
+              showProjectToast()
+              return
+            }
+            navigation.navigate('Issues', { screen: 'IssueTracker' })
+          },
+        })}
         options={{
           tabBarIcon: ({ color, size }) => <Icon name="report-problem" size={size} color={color} />,
         }}
@@ -107,6 +137,7 @@ function InspectorTabs() {
       <Tab.Screen
         name="LogIssue"
         component={LogIssue}
+        listeners={{ tabPress: requireProject }}
         options={{
           tabBarLabel: 'Log',
           tabBarIcon: ({ color, size }) => <Icon name="add-circle" size={size} color={color} />,
@@ -115,6 +146,7 @@ function InspectorTabs() {
       <Tab.Screen
         name="More"
         component={MoreNavigator}
+        listeners={{ tabPress: requireProject }}
         options={{
           tabBarIcon: ({ color, size }) => <Icon name="more-horiz" size={size} color={color} />,
         }}

@@ -55,11 +55,11 @@ export default function Login() {
   const navigation = useNavigation()
     const { fcmToken, loading, error } = useFCMToken();
 
-  const [email, setEmail] = useState('')
+  const [loginId, setLoginId] = useState('')
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
   const [activeIndex, setActiveIndex] = useState(0)
-  const [errors, setErrors] = useState<{ email?: string; password?: string }>({})
+  const [errors, setErrors] = useState<{ loginId?: string; password?: string }>({})
   const flatListRef = useRef(null)
 
   useEffect(() => {
@@ -92,12 +92,17 @@ export default function Login() {
   }, [loginResponse])
 
   const validate = (): boolean => {
-    const newErrors: { email?: string; password?: string } = {}
+    const newErrors: { loginId?: string; password?: string } = {}
+    const idVal = loginId.trim()
 
-    if (!email.trim()) {
-      newErrors.email = 'Email is required'
-    } else if (!/\S+@\S+\.\S+/.test(email)) {
-      newErrors.email = 'Please enter a valid email'
+    if (!idVal) {
+      newErrors.loginId = 'Email or phone is required'
+    } else if (/\S+@\S+\.\S+/.test(idVal)) {
+      // looks like an email
+    } else if (/^[0-9+\-\s()]{8,15}$/.test(idVal)) {
+      // looks like a phone number
+    } else {
+      newErrors.loginId = 'Please enter a valid email or phone number'
     }
 
     if (!password.trim()) {
@@ -113,14 +118,19 @@ export default function Login() {
   const handleLogin = useCallback(() => {
     if (!validate()) return
 
-    const payload = {
-      email: email.trim(),
+    const idVal = loginId.trim()
+    const payload: any = {
       password: password,
       deviceToken: fcmToken || '',
     }
+    if (/\S+@\S+\.\S+/.test(idVal)) {
+      payload.email = idVal
+    } else {
+      payload.inspectorPhone = idVal
+    }
 
     login({ payload })
-  }, [email, password, fcmToken, login])
+  }, [loginId, password, fcmToken, login])
 
   const renderItem = ({ item }: any) => (
     <View style={[styles.card, { width: width - 80 }]}>
@@ -194,37 +204,37 @@ export default function Login() {
               </View>
             )}
 
-            {/* Email Input */}
+            {/* Email or Phone Input */}
             <View style={styles.inputWrapper}>
-              <Text style={styles.inputLabel}>Email Address</Text>
+              <Text style={styles.inputLabel}>Email or Phone</Text>
               <View
                 style={[
                   styles.inputContainer,
-                  errors.email && styles.inputError,
+                  errors.loginId && styles.inputError,
                 ]}
               >
                 <Ionicons
-                  name="mail-outline"
+                  name="person-outline"
                   size={20}
-                  color={errors.email ? COLORS.accent : COLORS.gray}
+                  color={errors.loginId ? COLORS.accent : COLORS.gray}
                   style={styles.inputIcon}
                 />
                 <TextInput
-                  placeholder="Enter your email"
+                  placeholder="Enter email or phone number"
                   placeholderTextColor={COLORS.gray}
-                  keyboardType="email-address"
+                  keyboardType={/^\d/.test(loginId) ? 'phone-pad' : 'email-address'}
                   autoCapitalize="none"
                   autoCorrect={false}
-                  value={email}
+                  value={loginId}
                   onChangeText={(text) => {
-                    setEmail(text)
-                    if (errors.email) setErrors((prev) => ({ ...prev, email: undefined }))
+                    setLoginId(text)
+                    if (errors.loginId) setErrors((prev) => ({ ...prev, loginId: undefined }))
                   }}
                   style={styles.input}
                 />
               </View>
-              {errors.email && (
-                <Text style={styles.errorText}>{errors.email}</Text>
+              {errors.loginId && (
+                <Text style={styles.errorText}>{errors.loginId}</Text>
               )}
             </View>
 

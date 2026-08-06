@@ -5,6 +5,7 @@ import Icon from 'react-native-vector-icons/MaterialIcons'
 import { COLORS } from '../../constants/data'
 import { useAdminApis } from '../../apis'
 import KPICard from '../../components/shared/KPICard'
+import { Skeleton, SkeletonKPI } from '../../components/common/Skeleton'
 
 export default function AdminDashboard() {
   const { dashboardTotalCollection, data: dashRes, loading } = useAdminApis()
@@ -22,10 +23,19 @@ export default function AdminDashboard() {
 
   if (loading && !stats) {
     return (
-      <View style={styles.centered}>
-        <ActivityIndicator size="large" color={COLORS.red} />
-        <Text style={styles.loadingText}>Loading dashboard…</Text>
-      </View>
+      <SafeAreaView style={styles.container}>
+        <ScrollView contentContainerStyle={styles.content}>
+          <View style={styles.header}>
+            <View>
+              <Skeleton width={150} height={20} />
+              <Skeleton width={220} height={12} style={{ marginTop: 6 }} />
+            </View>
+          </View>
+          <SkeletonKPI count={3} style={{ marginTop: 8 }} />
+          <SkeletonKPI count={3} style={{ marginTop: 8 }} />
+          <SkeletonKPI count={2} style={{ marginTop: 8 }} />
+        </ScrollView>
+      </SafeAreaView>
     )
   }
 

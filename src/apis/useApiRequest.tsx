@@ -9,7 +9,6 @@ import { useUserDetails } from '../store/useUserDetails';
 
 export const useApiRequest = () => {
   const { accessToken } = useUserDetails();
-console.log("accessToken",accessToken);
 
   const [loading, setLoading] = useState<boolean>(false);
   const [data, setData] = useState<any | null>(null);  
@@ -26,7 +25,11 @@ console.log("accessToken",accessToken);
   );
   
   const fetchData = useCallback(
-    async ({ url = '', method = 'get', payload = null }) => {
+    async ({
+      url = '',
+      method = 'get',
+      payload = null,
+    }: { url?: string; method?: string; payload?: any } = {}) => {
       setLoading(true);
       setApiError(null);
       try {
@@ -34,15 +37,19 @@ console.log("accessToken",accessToken);
           url,
           method,
           cancelToken: source.token,
-          headers: accessToken
-            ? { Authorization: `Bearer ${accessToken}` }
-            : {},
+          headers: {
+            ...(accessToken
+              ? { Authorization: `Bearer ${accessToken}` }
+              : {}),
+            ...(payload instanceof FormData
+              ? { 'Content-Type': 'multipart/form-data' }
+              : {}),
+          },
         };
         if (payload) {
           config.data = payload;
         }
         const { data: response } = await axiosInstance.request(config);
-
         setData(response);
         // sendMessageToSentry(`${method} - ${url}`);
         setLoading(false);

@@ -1,22 +1,28 @@
 import React, { useState, useEffect, useRef } from 'react'
-import { View, Text, TextInput, ScrollView, StyleSheet, ActivityIndicator, TouchableOpacity } from 'react-native'
+import { View, Text, TextInput, ScrollView, StyleSheet, ActivityIndicator, TouchableOpacity, Image, Modal } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { useInspectionStore } from '../../store/useInspectionStore'
 import { useUserDetails } from '../../store/useUserDetails'
 import { COLORS } from '../../constants/data'
-import { useUserApis } from '../../apis'
+import { useFormDataApis } from '../../apis'
 // @ts-ignore
 import Icon from 'react-native-vector-icons/MaterialIcons'
+import { launchCamera, launchImageLibrary } from 'react-native-image-picker'
+import { Skeleton } from '../../components/common/Skeleton'
+
+type PhotoObj = { url: string; public_id?: string; _id?: string }
 
 export default function WaterTDS() {
   const activeApiProjectId = useInspectionStore(s => s.activeApiProjectId)
   const userId = useUserDetails(s => s.userDetails?.id)
-  const { createWater, updateWater, getWaterByProjectId, data, loading: apiLoading } = useUserApis()
+  const { createWater, updateWater, getWaterByProjectId, data, loading: apiLoading } = useFormDataApis()
 
   const [tds, setTds] = useState('')
   const [waterId, setWaterId] = useState<string | null>(null)
   const [status, setStatus] = useState('')
   const [notes, setNotes] = useState('')
+  const [photos, setPhotos] = useState<PhotoObj[]>([])
+  const [photoMenuVisible, setPhotoMenuVisible] = useState(false)
   const [saving, setSaving] = useState(false)
   const [toast, setToast] = useState<string | null>(null)
   const fetchPhase = useRef(false)
@@ -36,8 +42,9 @@ export default function WaterTDS() {
         const first = items[0]
         setTds(String(first.reading || ''))
         setWaterId(first._id || null)
-        setStatus(first.status || '')
+        setStatus(first.statusType || '')
         setNotes(first.note || '')
+        setPhotos(first.photos?.map((p: any) => ({ url: p.url, public_id: p.public_id, _id: p._id })) || [])
       }
     }
   }, [data])
@@ -47,25 +54,53 @@ export default function WaterTDS() {
 
   const showToast = (msg: string) => { setToast(msg); setTimeout(() => setToast(null), 2500) }
 
+  const pickImage = async (source: 'camera' | 'gallery') => {
+    setPhotoMenuVisible(false)
+    const options = { mediaType: 'photo' as const, quality: 0.7 as const, maxWidth: 1200, maxHeight: 1200 }
+    const launcher = source === 'camera' ? launchCamera : launchImageLibrary
+    const result = await launcher(options)
+    if (result.assets && result.assets.length > 0 && result.assets[0].uri) {
+      const newPhotos: PhotoObj[] = result.assets.map(a => ({ url: a.uri! }))
+      setPhotos(prev => [...prev, ...newPhotos])
+    }
+  }
+
+  const removePhoto = (index: number) => {
+    setPhotos(prev => prev.filter((_, i) => i !== index))
+  }
+
   const handleSave = async () => {
     if (!activeApiProjectId || !userId) return
     setSaving(true)
     try {
-      const payload = {
-        projectId: activeApiProjectId,
-        user_id: userId,
-        reading: parseFloat(tds) || 0,
-        status: result === 'good' ? 'Working' : 'Not Working',
-        note: notes,
-      }
-      if (waterId) {
-        await updateWater(waterId, { payload: { reading: payload.reading, status: payload.status, note: payload.note, user_id: userId } })
-      } else {
-        await createWater({ payload })
-      }
+      const formData = new FormData()
+      formData.append('projectId', activeApiProjectId)
+      formData.append('user_id', userId)
+      formData.append('reading', parseFloat(tds) || 0)
+      formData.append('statusType', status || 'Positive')
+      formData.append('note', notes || '')
+
+      const existingPhotos = photos.filter(p => p.public_id).map(p => ({ url: p.url, public_id: p.public_id })) || []
+      if (existingPhotos.length) formData.append('existingPhotos', JSON.stringify(existingPhotos))
+
+      photos.forEach((photo) => {
+        if (!photo.public_id) {
+          formData.append('photos', {
+            uri: photo.url,
+            type: 'image/jpeg',
+            name: photo.url.split('/').pop() || 'photo.jpg',
+          } as any)
+        }
+      })
+
+      const res = waterId
+        ? await updateWater(waterId, formData)
+        : await createWater(formData)
+      const createdId = res?.data?._id || res?._id
+      if (createdId) setWaterId(createdId)
+      showToast(res?.data?.message || res?.message || 'Saved successfully')
       setSaving(false)
-      showToast('Saved successfully')
-    } catch {
+    } catch (e) {
       setSaving(false)
       showToast('Failed to save')
     }
@@ -81,7 +116,7 @@ export default function WaterTDS() {
     )
   }
 
-  const statusColor = status === 'Working' ? COLORS.green : status === 'Not Working' ? COLORS.red : COLORS.border
+  const statusColor = status === 'Positive' ? COLORS.green : status === 'Negative' ? COLORS.red : COLORS.border
 
   return (
     <SafeAreaView style={styles.container}>
@@ -94,9 +129,37 @@ export default function WaterTDS() {
       <ScrollView style={{ flex: 1 }} contentContainerStyle={styles.content}>
         <View style={styles.headerRow}>
           <Text style={styles.title}>Water Quality — TDS Test</Text>
-          {apiLoading && <ActivityIndicator size="small" color={COLORS.red} />}
+          {apiLoading && waterId === null && <ActivityIndicator size="small" color={COLORS.red} />}
         </View>
 
+        {apiLoading && waterId === null ? (
+          <View>
+            <View style={styles.infoBox}><Skeleton width="85%" height={13} /></View>
+            <View style={styles.inputRow}>
+              <View style={styles.inputCol}>
+                <Skeleton width={110} height={12} />
+                <View style={{ marginTop: 8 }}><Skeleton width="100%" height={42} /></View>
+              </View>
+              <View style={[styles.resultCard, { padding: 16 }]}><Skeleton width="80%" height={70} /></View>
+            </View>
+            <View style={{ marginTop: 16 }}>
+              <Skeleton width={60} height={12} />
+              <View style={styles.statusRow}>
+                <Skeleton width={86} height={34} />
+                <Skeleton width={86} height={34} />
+              </View>
+              <View style={{ marginTop: 12 }}><Skeleton width={50} height={12} /></View>
+              <View style={{ marginTop: 8 }}><Skeleton width="100%" height={44} /></View>
+              <View style={{ marginTop: 16 }}><Skeleton width={70} height={12} /></View>
+              <View style={styles.photoGrid}>
+                {Array.from({ length: 4 }).map((_, i) => (
+                  <View key={i} style={styles.photoAdd}><Skeleton width={26} height={26} /></View>
+                ))}
+              </View>
+            </View>
+          </View>
+        ) : (
+          <>
         <View style={styles.infoBox}>
           <Icon name="info" size={16} color={COLORS.blue} />
           <Text style={styles.infoText}>
@@ -142,11 +205,11 @@ export default function WaterTDS() {
         <View style={{ marginTop: 16 }}>
           <Text style={styles.label}>Status</Text>
           <View style={styles.statusRow}>
-            <TouchableOpacity style={[styles.statusBtn, { borderColor: COLORS.green }, status === 'Working' && { backgroundColor: COLORS.green }]} onPress={() => setStatus(status === 'Working' ? '' : 'Working')}>
-              <Text style={[styles.statusBtnText, { color: COLORS.green }, status === 'Working' && { color: '#fff' }]}>Working</Text>
+            <TouchableOpacity style={[styles.statusBtn, { borderColor: COLORS.green }, status === 'Positive' && { backgroundColor: COLORS.green }]} onPress={() => setStatus(status === 'Positive' ? '' : 'Positive')}>
+              <Text style={[styles.statusBtnText, { color: COLORS.green }, status === 'Positive' && { color: '#fff' }]}>PASS</Text>
             </TouchableOpacity>
-            <TouchableOpacity style={[styles.statusBtn, { borderColor: COLORS.red }, status === 'Not Working' && { backgroundColor: COLORS.red }]} onPress={() => setStatus(status === 'Not Working' ? '' : 'Not Working')}>
-              <Text style={[styles.statusBtnText, { color: COLORS.red }, status === 'Not Working' && { color: '#fff' }]}>Not Working</Text>
+            <TouchableOpacity style={[styles.statusBtn, { borderColor: COLORS.red }, status === 'Negative' && { backgroundColor: COLORS.red }]} onPress={() => setStatus(status === 'Negative' ? '' : 'Negative')}>
+              <Text style={[styles.statusBtnText, { color: COLORS.red }, status === 'Negative' && { color: '#fff' }]}>FAIL</Text>
             </TouchableOpacity>
           </View>
         </View>
@@ -155,12 +218,51 @@ export default function WaterTDS() {
           <Text style={styles.label}>Notes</Text>
           <TextInput style={[styles.input, { minHeight: 60, textAlignVertical: 'top' }]} placeholder="Observations about water quality, source, smell, colour…" placeholderTextColor={COLORS.ink4} value={notes} onChangeText={setNotes} multiline />
         </View>
+
+        <View style={{ marginTop: 16 }}>
+          <Text style={styles.label}>Photos ({photos.length})</Text>
+          <View style={styles.photoGrid}>
+            {photos.map((photo, i) => (
+              <View key={i} style={styles.photoThumbWrap}>
+                <Image source={{ uri: photo.url }} style={styles.photoThumb} />
+                <TouchableOpacity style={styles.photoRemove} onPress={() => removePhoto(i)}>
+                  <Icon name="close" size={14} color="#fff" />
+                </TouchableOpacity>
+              </View>
+            ))}
+            <TouchableOpacity style={styles.photoAdd} onPress={() => setPhotoMenuVisible(true)}>
+              <Icon name="add-photo-alternate" size={22} color={COLORS.ink4} />
+              <Text style={styles.photoAddText}>Add</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+        </>
+        )}
       </ScrollView>
 
       <TouchableOpacity style={[styles.saveBtn, saving && styles.saveBtnDisabled]} onPress={handleSave} disabled={saving || apiLoading} activeOpacity={0.8}>
         {saving ? <ActivityIndicator size="small" color="#fff" /> : <Icon name="save" size={18} color="#fff" />}
         <Text style={styles.saveBtnText}>{saving ? 'Saving…' : 'Save to Server'}</Text>
       </TouchableOpacity>
+
+      <Modal visible={photoMenuVisible} transparent animationType="fade">
+        <TouchableOpacity style={styles.modalOverlay} activeOpacity={1} onPress={() => setPhotoMenuVisible(false)}>
+          <View style={styles.photoMenu}>
+            <Text style={styles.photoMenuTitle}>Add Photo</Text>
+            <TouchableOpacity style={styles.photoMenuItem} onPress={() => pickImage('camera')}>
+              <Icon name="camera-alt" size={22} color={COLORS.ink} />
+              <Text style={styles.photoMenuItemText}>Camera</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={styles.photoMenuItem} onPress={() => pickImage('gallery')}>
+              <Icon name="photo-library" size={22} color={COLORS.ink} />
+              <Text style={styles.photoMenuItemText}>Gallery</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={styles.photoMenuCancel} onPress={() => setPhotoMenuVisible(false)}>
+              <Text style={styles.photoMenuCancelText}>Cancel</Text>
+            </TouchableOpacity>
+          </View>
+        </TouchableOpacity>
+      </Modal>
     </SafeAreaView>
   )
 }
@@ -197,4 +299,17 @@ const styles = StyleSheet.create({
   statusRow: { flexDirection: 'row', gap: 10 },
   statusBtn: { paddingVertical: 8, paddingHorizontal: 20, borderRadius: 20, borderWidth: 2 },
   statusBtnText: { fontSize: 12, fontWeight: '700' },
+  photoGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+  photoThumbWrap: { width: 84, height: 84, borderRadius: 8, overflow: 'hidden' },
+  photoThumb: { width: '100%', height: '100%' },
+  photoRemove: { position: 'absolute', top: 4, right: 4, width: 20, height: 20, borderRadius: 10, backgroundColor: 'rgba(0,0,0,0.65)', alignItems: 'center', justifyContent: 'center' },
+  photoAdd: { width: 84, height: 84, borderRadius: 8, borderWidth: 1.5, borderColor: COLORS.border2, borderStyle: 'dashed', alignItems: 'center', justifyContent: 'center', gap: 2 },
+  photoAddText: { fontSize: 10, color: COLORS.ink4 },
+  modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.4)', justifyContent: 'center', alignItems: 'center' },
+  photoMenu: { width: 240, backgroundColor: COLORS.surface, borderRadius: 12, padding: 16, gap: 4 },
+  photoMenuTitle: { fontSize: 14, fontWeight: '700', color: COLORS.ink, marginBottom: 6, textAlign: 'center' },
+  photoMenuItem: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 12, paddingHorizontal: 10 },
+  photoMenuItemText: { fontSize: 14, color: COLORS.ink, fontWeight: '600' },
+  photoMenuCancel: { marginTop: 6, paddingVertical: 10, alignItems: 'center' },
+  photoMenuCancelText: { fontSize: 13, color: COLORS.red, fontWeight: '700' },
 })
